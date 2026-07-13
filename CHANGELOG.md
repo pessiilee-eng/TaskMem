@@ -1,0 +1,29 @@
+# Changelog
+
+## 0.1.0 — unreleased
+
+- Extract the TaskMem v3.1 core into a clean public-package candidate.
+- Publish the canonical `single` and `multi` modes with Codex, Claude Code, and Hermes controller support.
+- Add public Apache-2.0 package metadata and an umbrella `taskmem` CLI.
+- Add explicit, manifest-verified install, doctor, and uninstall commands with no npm `postinstall` mutation.
+- Make the complete public test suite checkout-relative and temporary-HOME safe.
+- Bound automatic recovery in a fixed untrusted-data envelope and decline automatic injection for legacy layouts.
+
+## 3.1.0 — 2026-07-11
+
+- Add `taskmem-handoff` for explicit target-root task cards, CAS STATE advancement, cleanup, and verified readback.
+- Add contained active-task facts to resume results for all three adapters.
+- Correct the v2 contract: modular projects keep safe checkpoint/handoff writes without schema migration; four-file layouts remain read-only.
+- Add the cross-workspace pre-switch gate and portable Hermes hook path.
+- Add idempotent handoff retry, legacy-first hybrid-layout detection, symlink containment, and hostile-string regression coverage.
+- Add a shared checkpoint/handoff write lock with conservative stale-owner recovery.
+- Roll back v3 STATE when READY publish fails, preserving the last valid checksum pair.
+- Make the core installer checkable, content-idempotent, staged, and rollback-safe in failure injection.
+
+## 3.0.0 — 2026-07-11
+
+- Establish `~/.taskmem/` as the tool-neutral mechanism authority.
+- Add transactional initialization with READY checksum and failpoint cleanup.
+- Add validation, resume, and compare-before-write checkpoint commands.
+- Add Codex, Claude Code, and Hermes thin adapters.
+- Add compatibility readers for v2 modular and legacy four-file projects, plus original-schema CAS checkpoints for v2 modular projects.

@@ -1,0 +1,11 @@
+.DS_Store
+node_modules/
+coverage/
+*.log
+*.tgz
+.taskmem/
+.agent-harness/
+.taskmem-install.json
+.taskmem.installing-*
+.taskmem.backup-*
+.taskmem.uninstalled-*

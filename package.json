@@ -1,0 +1,54 @@
+{
+  "name": "@pessiilee-eng/taskmem",
+  "version": "0.1.0",
+  "description": "Portable, transactional project memory for coding agents.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "taskmem": "./bin/taskmem.mjs",
+    "taskmem-init": "./bin/taskmem-init.mjs",
+    "taskmem-validate": "./bin/taskmem-validate.mjs",
+    "taskmem-resume": "./bin/taskmem-resume.mjs",
+    "taskmem-log": "./bin/taskmem-log.mjs",
+    "taskmem-handoff": "./bin/taskmem-handoff.mjs"
+  },
+  "exports": {
+    ".": "./lib/core.mjs"
+  },
+  "files": [
+    "adapters/",
+    "bin/",
+    "lib/",
+    "templates/",
+    "CHANGELOG.md",
+    "LICENSE",
+    "PROTOCOL.md",
+    "README.md",
+    "SECURITY.md"
+  ],
+  "scripts": {
+    "test": "node tests/run.mjs && node --test tests/*.test.mjs",
+    "test:privacy": "node --test tests/release.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pessiilee-eng/TaskMem.git"
+  },
+  "bugs": {
+    "url": "https://github.com/pessiilee-eng/TaskMem/issues"
+  },
+  "homepage": "https://github.com/pessiilee-eng/TaskMem#readme",
+  "keywords": [
+    "coding-agents",
+    "project-memory",
+    "codex",
+    "claude-code",
+    "hermes"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}
