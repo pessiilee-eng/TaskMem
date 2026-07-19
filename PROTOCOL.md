@@ -14,3 +14,4 @@
 12. v2 modular projects may use the shared core for original-schema CAS checkpoints and handoffs without migration. Legacy four-file projects remain read-only.
 13. Checkpoint and handoff writers share one project write lock. A live lock blocks competing writers; an abandoned lock is reclaimed only when its owner PID is gone and its age exceeds the stale threshold.
 14. v3 checkpoint failure must restore the previous valid STATE/READY pair.
+15. Controller transfer is cooperative metadata, not authentication: it is enforced by compare-before-write and the project write lock.

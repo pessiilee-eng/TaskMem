@@ -4,13 +4,16 @@ import { fileURLToPath } from 'node:url';
 
 export function runAdapter(adapter, argv = process.argv.slice(2)) {
   const [operation = 'resume', ...rest] = argv;
-  if (!['init', 'validate', 'resume', 'log'].includes(operation)) {
+  if (!['init', 'validate', 'resume', 'log', 'handoff', 'transfer-controller'].includes(operation)) {
     process.stderr.write(`[taskmem:${adapter}] unsupported operation: ${operation}\n`);
     process.exitCode = 1;
     return;
   }
   const home = dirname(dirname(fileURLToPath(import.meta.url)));
-  const child = spawnSync(process.execPath, [join(home, 'bin', `taskmem-${operation}.mjs`), ...rest, '--adapter', adapter], {
+  const writerIdentity = operation === 'transfer-controller'
+    ? ['--from', adapter]
+    : ['log', 'handoff'].includes(operation) ? ['--agent', adapter] : [];
+  const child = spawnSync(process.execPath, [join(home, 'bin', 'taskmem.mjs'), operation, ...rest, '--adapter', adapter, ...writerIdentity], {
     encoding: 'utf8',
     env: process.env,
   });

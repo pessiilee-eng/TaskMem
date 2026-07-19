@@ -182,7 +182,7 @@ test('checkpoint enforces compare-before-write and records conflicts', () => {
     '--stage', 'implementation', '--next-step', 'Verify the adapter', '--json',
   ]));
   assert.notEqual(updated.updated_at, held);
-  const stale = run(bin('log'), ['--root', root, '--held', held, '--reason', 'stale write', '--json']);
+  const stale = run(bin('log'), ['--root', root, '--held', held, '--reason', 'stale write', '--agent', 'codex', '--json']);
   assert.equal(stale.status, 3);
   assert.match(readFileSync(join(root, '.taskmem', 'conflicts.log'), 'utf8'), /stale write/);
   const resumed = json(run(bin('resume'), ['--root', root, '--json']));

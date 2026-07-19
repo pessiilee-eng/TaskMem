@@ -10,6 +10,7 @@ const coreOperations = new Map([
   ['log', 'log'],
   ['checkpoint', 'log'],
   ['handoff', 'handoff'],
+  ['transfer-controller', 'transfer-controller'],
 ]);
 
 if (coreOperations.has(command)) {
@@ -23,7 +24,7 @@ if (coreOperations.has(command)) {
     else if (command === 'uninstall') result = uninstallTaskmem(args);
     else if (command === '--version' || command === 'version') result = '0.1.0';
     else if (command === 'help' || command === '--help') {
-      result = 'Usage: taskmem <init|validate|resume|checkpoint|handoff|install|doctor|uninstall> [options]';
+      result = 'Usage: taskmem <init|validate|resume|checkpoint|handoff|transfer-controller|install|doctor|uninstall> [options]';
     } else {
       throw new TaskmemError(`Unknown command: ${command}`);
     }
