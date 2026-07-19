@@ -281,7 +281,7 @@ The unscoped package name remains first-come until publication, so the final nam
 
 ### 7.4 Publication, public-visibility, and announcement blockers
 
-Package publication requires the code, package, identity, security, private-preflight CI, exact-artifact gates, and authenticated private-visibility tag evidence binding the immutable tag to the CI commit and artifact. Making GitHub public retains that tag-identity requirement and additionally requires the matching fresh-cache registry journey and rendered npm page to pass. The first announcement additionally requires:
+Package publication requires the code, package, identity, and security gates; separately approved creation of the final private repository; a separately approved private first push; private-preflight CI; exact-artifact gates; and authenticated private-visibility tag evidence binding the immutable tag to the CI commit and artifact. Making GitHub public retains every one of those requirements and additionally requires the matching fresh-cache registry journey and rendered npm page to pass. The first announcement additionally requires:
 
 - rendered npm README and now-public repository link verified;
 - primary and secondary demos reproduced from final artifacts;
