@@ -2,7 +2,7 @@
 
 Date: 2026-07-18
 
-Status: User-approved design; implementation and publication have not started
+Status: User-approved design, including the private-preflight release-sequence amendment; implementation and publication have not started
 
 Controller: Codex
 
@@ -81,7 +81,7 @@ The public package name is the unscoped brand name `taskmem`. The primary setup 
 npx taskmem setup
 ```
 
-No install command may expose the maintainer's npm or GitHub username. The command may appear in public copy only after the unscoped package is published and a fresh-cache run succeeds against the public registry.
+No install command may expose the maintainer's npm or GitHub username. The GitHub repository and announcement copy may present this as a runnable public command only after the unscoped package is published and a fresh-cache run succeeds against the public registry. The published npm package necessarily exposes its bundled README during that immediate post-publish verification; this short, unannounced verification interval is the only exception and is a failed-publication recovery gate, not the start of the public launch.
 
 ### 4.2 Setup behavior
 
@@ -223,13 +223,13 @@ Before creating the public release surface:
 - package `repository`, `bugs`, and `homepage` fields all point to that same repository;
 - license, supported platforms, Node requirement, version, and description are exact;
 - all runnable examples use the unscoped command and contain no personal install namespace.
-- npm name availability is rechecked immediately before public-repository creation and first publication.
+- npm name availability is rechecked immediately before private-preflight repository creation and again immediately before first publication.
 
 The final public repository URL must be an explicit release decision. Current package metadata does not prove that a remote repository exists.
 
 ### 7.2 Clean-room matrix
 
-CI must test macOS and Linux across Node.js 20, 22, and 24 using isolated HOME directories. Release-critical jobs use the exact packed artifact rather than the checkout where practical.
+Private-preflight CI must test macOS and Linux across Node.js 20, 22, and 24 using isolated HOME directories. Release-critical jobs use one exact packed artifact rather than independently packed matrix outputs. The repository remains private throughout this evidence run.
 
 The matrix covers:
 
@@ -248,34 +248,42 @@ The matrix covers:
 
 ### 7.3 First npm publication
 
-The first package cannot use staged publishing because npm requires the package to already exist. A package-specific token also cannot select a package that does not yet exist. The first publish therefore uses this bootstrap:
+The first package cannot use staged publishing because npm requires the package to already exist. A package-specific token also cannot select a package that does not yet exist. The first publish therefore uses this private-preflight bootstrap, with a separate human approval before every external mutation:
 
-1. Public GitHub CI builds the exact tarball and checksum from the final commit.
-2. The maintainer downloads that artifact and verifies the checksum locally.
-3. The maintainer publishes that exact tarball interactively with npm account 2FA.
-4. No automation write token is created for the first publish.
-5. The package and rendered npm page are verified immediately.
+1. Under one approval, create the final GitHub repository with visibility set to private and verify that visibility; do not push in this action.
+2. Under a separate approval, add the remote and push the final commit while keeping the repository private.
+3. Under another approval, run private GitHub CI. It builds one exact tarball and checksum from that commit, fans the same artifact out through the clean-room matrix, and aggregates commit- and artifact-bound evidence.
+4. The maintainer downloads that artifact and verifies its checksum and aggregate evidence locally.
+5. Under a separate approval, create and push immutable tag `v0.1.0` while the repository is private. Through read-only evidence, verify that authenticated repository metadata still reports visibility `private`, the remote tag targets the CI-proven commit, and every tag-pinned README/demo/evidence path exists at that tagged tree. Public or unverified visibility blocks publication readiness.
+6. Immediately before publication, recheck that the unscoped npm name still has no package record; any record is a hard stop that reopens identity and private-tag review.
+7. Under a separate approval, the maintainer publishes that exact tarball interactively with npm account 2FA and no automation write token.
+8. With GitHub still private and no announcement, verify the public package bytes, rendered npm README/page, final repository metadata, and fresh-cache setup, activation, interruption-to-resume, doctor, and uninstall.
+9. Only after every registry and rendered-page check passes, make the same GitHub repository public under a separate approval and verify the repository, immutable tag, README, demos, and evidence links without authentication.
+
+The npm page and its temporarily private repository links become visible after step 7 and remain so during step 8. Keep that interval short, make no announcement, and treat any failure as a blocker that keeps GitHub private and requires explicit versioned remediation or a separately authorized registry action.
+
+If the reserved delivery window is interrupted before registry verification completes, stop the sequence, keep GitHub private, make no announcement, and record the gate as incomplete. Resume only by rerunning the full fresh-cache registry verification with confirmed maintainer capacity; elapsed time or an earlier partial result never counts as evidence.
 
 Version `0.1.0` may not have OIDC provenance. The release copy must not imply otherwise.
 
-After the package exists:
+After the package exists, treat every item below as its own external mutation and obtain a fresh, action-specific approval before changing it. Creating a later stage and approving/promoting that stage are two different mutations and require two different approvals:
 
 1. Configure a GitHub-hosted trusted publisher using OIDC.
 2. Allow `npm stage publish`, not direct automatic public publication.
-3. Require a maintainer to inspect and approve the staged artifact with 2FA.
-4. Set package publishing access to require 2FA and disallow traditional tokens.
-5. Use automatic provenance for later public versions when npm's documented prerequisites are satisfied.
+3. Under its own approval, create the staged artifact; inspect it read-only without promotion.
+4. Under a distinct later approval, require the maintainer to approve/promote that exact staged artifact with 2FA.
+5. Set package publishing access to require 2FA and disallow traditional tokens.
+6. Use automatic provenance for later public versions when npm's documented prerequisites are satisfied. Any separate provenance-enablement or provenance-affecting mutation receives its own fresh approval; verification after publication is read-only.
 
 The later trusted/staged publishing job uses a GitHub-hosted runner, Node.js 24, and an npm CLI version that satisfies the current trusted- and staged-publishing requirements. This release-job toolchain does not raise TaskMem's Node.js 20 runtime floor.
 
-The public-repository-to-first-package interval must be kept short because the unscoped package name remains first-come until publication.
+The unscoped package name remains first-come until publication, so the final name check and publish must occur in one reserved window. After publication, keep the npm-page-to-public-GitHub interval as short as the mandatory fresh-cache gates allow.
 
-### 7.4 Publication blockers versus announcement blockers
+### 7.4 Publication, public-visibility, and announcement blockers
 
-Package publication requires the code, package, identity, security, and artifact gates. The first announcement additionally requires:
+Package publication requires the code, package, identity, security, private-preflight CI, exact-artifact gates, and authenticated private-visibility tag evidence binding the immutable tag to the CI commit and artifact. Making GitHub public retains that tag-identity requirement and additionally requires the matching fresh-cache registry journey and rendered npm page to pass. The first announcement additionally requires:
 
-- rendered npm README and repository link verified;
-- fresh-cache `npx taskmem setup` verified;
+- rendered npm README and now-public repository link verified;
 - primary and secondary demos reproduced from final artifacts;
 - social preview and GitHub topics configured;
 - private security reporting and setup/bug issue forms available;
@@ -299,10 +307,10 @@ The replacement is staged public validation:
 
 ### 8.2 Quiet public window
 
-After the user explicitly authorizes the public repository and first npm publish:
+After the user separately authorizes the private repository, first push, private CI run, private immutable tag, first npm publish, post-publish verification, and GitHub public visibility:
 
-1. Make GitHub and npm public without an announcement wave.
-2. Keep the project quiet for at least 24 hours before Show HN. At hour 24, proceed only if every required public-registry check is green; otherwise continue the quiet window through the 48-hour review point and beyond until the blocking condition is resolved.
+1. Start the quiet window only when both npm and GitHub are public and the fresh-cache registry journey is green; do not start an announcement wave.
+2. Keep the project quiet for at least 24 hours before Show HN. At hour 24, proceed only if every required public-registry and public-repository check is green; otherwise continue the quiet window through the 48-hour review point and beyond until the blocking condition is resolved.
 3. Re-run the public journey from fresh HOME directories and fresh npm caches using the registry command.
 4. Verify the npm page, repository links, install timing, demos, doctor, and uninstall.
 5. Label `0.1.0` honestly as an early release.
@@ -448,6 +456,7 @@ The sustainable loop is: prove the resume, answer issues quickly, ship visible f
 ### Release and launch
 
 - A failed first publish produces no announcement.
+- A failed post-publish fresh-cache gate keeps GitHub private and produces no announcement.
 - A published but broken version is not silently replaced; remediation requires an explicit versioned fix or a human-approved registry action.
 - External push, publish, release, post, message, and outreach steps always remain human-gated.
 - Unchanged or absent external feedback is recorded honestly and does not imply validation.
@@ -459,9 +468,9 @@ The implementation plan must decompose this design into ordered workstreams:
 1. **Authoritative-core alignment:** reconcile the release candidate with current TaskMem v3 modes, controller rules, and adapters without creating a second schema.
 2. **Setup and activation:** implement explicit setup preview, managed Agent integration, rollback, doctor, uninstall, and one-sentence new-project orchestration.
 3. **Evidence and demos:** add packed-artifact privacy/network gates, clean-room fixtures, Demo 1, Demo 2, and the evidence-linked README.
-4. **Release engineering:** finalize neutral metadata, CI matrix, exact artifact/checksum flow, public-repository readiness, first-publish checklist, and later stage-only OIDC workflow.
+4. **Release engineering:** finalize neutral metadata, private-preflight CI matrix, exact artifact/checksum flow, private-to-public repository readiness, first-publish checklist, and later stage-only OIDC workflow.
 5. **Launch preparation:** create social preview, topics, issue forms, known limitations, channel-specific drafts, response windows, and measurement sheet.
-6. **Human-gated delivery:** create the public remote, push, first npm publish, trusted-publisher configuration, GitHub Release, and external posts only after separate explicit authorization at each required gate.
+6. **Human-gated delivery:** create the private preflight remote, push, run private CI, create and verify the immutable private tag, first-publish and verify npm, make GitHub public, configure each later release setting, create the GitHub Release, and make external posts only after separate explicit authorization for every individual mutation.
 
 Workstreams 1-5 may be implemented and verified locally. Workstream 6 is never implied by approval of this design or its implementation plan.
 
@@ -478,6 +487,7 @@ The launch candidate is ready for human delivery approval only when all of the f
 - Every public trust claim links to final packed-artifact evidence.
 - macOS/Linux and Node 20/22/24 clean-room gates pass; unsupported Windows fails clearly and safely.
 - The first-publish artifact, checksum, interactive 2FA procedure, and post-publish verification are rehearsed without publishing.
+- The private-preflight CI → verified private immutable tag → exact npm publish → rendered-page and fresh-cache registry verification → GitHub public-visibility order is explicit, and every external mutation remains separately human-gated.
 - Later stage-only OIDC and token-disallow configuration is documented without pretending it is available before the package exists.
 - The quiet public validation checklist and 5-7 day channel sequence are ready.
 - No copy claims private testers, independent validation, provenance, successful users, or causal conversion without evidence.
@@ -493,7 +503,7 @@ The launch candidate is ready for human delivery approval only when all of the f
 - New-project creation uses one consolidated confirmation before directory creation.
 - The public package and setup command do not expose the maintainer username.
 - README proof precedes explanation and star requests.
-- The first npm publish uses the checksum-verified CI artifact and maintainer 2FA without a write token.
+- The first npm publish uses the checksum-verified private-preflight CI artifact and maintainer 2FA without a write token; a private immutable tag first binds the README evidence paths to that CI commit, and GitHub becomes public only after rendered-page plus fresh-cache registry verification passes.
 - Later releases use stage-only OIDC, maintainer approval, token disallow, and provenance when supported.
 - No external private testers are required or claimed.
 - Clean-room proof plus a minimum-24-hour quiet public window, extended whenever a gate remains unresolved, replaces private testing.
