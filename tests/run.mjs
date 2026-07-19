@@ -123,18 +123,20 @@ test('transactional init publishes a valid v3 project with required facts', () =
   );
 });
 
-test('new projects accept canonical multi mode for every supported controller', () => {
-  for (const controller of ['codex', 'claude_code', 'hermes']) {
-    const root = tempProject(`canonical-multi-${controller}`);
-    const created = json(run(bin('init'), initArgs(root, {
-      'agent-mode': 'multi',
-      controller,
-    })));
-    assert.equal(created.agent_mode, 'multi');
-    assert.equal(created.controller, controller);
-    const resumed = json(run(bin('resume'), ['--root', root, '--json']));
-    assert.equal(resumed.agent_mode, 'multi');
-    assert.equal(resumed.controller, controller);
+test('new projects accept every public mode for every supported controller', () => {
+  for (const agentMode of ['single', 'multi-light', 'multi-heavy', 'ultracode']) {
+    for (const controller of ['codex', 'claude_code', 'hermes']) {
+      const root = tempProject(`public-${agentMode}-${controller}`);
+      const created = json(run(bin('init'), initArgs(root, {
+        'agent-mode': agentMode,
+        controller,
+      })));
+      assert.equal(created.agent_mode, agentMode);
+      assert.equal(created.controller, controller);
+      const resumed = json(run(bin('resume'), ['--root', root, '--json']));
+      assert.equal(resumed.agent_mode, agentMode);
+      assert.equal(resumed.controller, controller);
+    }
   }
 });
 
@@ -283,8 +285,9 @@ test('foreign-cwd handoff makes a v2 project resumable through all three adapter
   const { root, tm } = createV2Project('foreign-cwd-v2');
   const foreign = tempProject('foreign-workspace');
   const held = json(run(bin('log'), ['--root', root, '--check', '--json'], { cwd: foreign })).updated_at;
-  const result = json(run(bin('handoff'), handoffArgs(root, held), { cwd: foreign }));
+  const result = json(run(bin('handoff'), handoffArgs(root, held, { 'agent-mode': 'multi' }), { cwd: foreign }));
   assert.equal(result.handoff_complete, true);
+  assert.equal(result.agent_mode, 'multi');
   assert.equal(result.active_task, 'modules/M1-pricing/tasks/T-gpt-5-6-pricing.md');
   assert.equal(statSync(join(tm, result.active_task)).isFile(), true);
   assert.match(readFileSync(join(tm, result.active_task), 'utf8'), /source_session_ref: "codex:\/\/fixture-source-session"/);
@@ -295,6 +298,8 @@ test('foreign-cwd handoff makes a v2 project resumable through all three adapter
   assert.deepEqual(taskFacts(summaries[0]), taskFacts(summaries[1]));
   assert.deepEqual(taskFacts(summaries[1]), taskFacts(summaries[2]));
   assert.equal(summaries[0].active_task_facts.task_goal, 'Convert GPT-5.6 token usage into USD cost');
+  assert.equal(summaries[0].agent_mode, 'multi');
+  assert.equal(summaries[0].active_task_facts.agent_mode, 'multi');
   assert.equal(summaries[0].active_task_facts.stage, 'implementation');
   assert.equal(summaries[0].active_task_facts.next_step, 'Add the failing pricing test');
 });
@@ -534,7 +539,7 @@ test('empty TaskMem directory is rejected as not resumable', () => {
 
 test('all three adapters return the same recovery facts', () => {
   const root = tempProject('adapter-equivalence');
-  json(run(bin('init'), initArgs(root, { controller: 'hermes', 'agent-mode': 'multi' })));
+  json(run(bin('init'), initArgs(root, { controller: 'hermes', 'agent-mode': 'multi-heavy' })));
   const summaries = ['codex', 'claude-code', 'hermes'].map(name => json(run(adapter(name), ['resume', '--root', root, '--json'])));
   const facts = value => Object.fromEntries(['project_name', 'project_goal', 'agent_mode', 'controller', 'stage', 'next_step', 'active_task'].map(k => [k, value[k]]));
   assert.deepEqual(facts(summaries[0]), facts(summaries[1]));

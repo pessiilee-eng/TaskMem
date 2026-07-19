@@ -39,7 +39,7 @@ function json(result) {
 function candidateFiles(root = candidate) {
   const files = [];
   for (const name of readdirSync(root).sort()) {
-    if (root === candidate && ['.git', '.taskmem', 'node_modules'].includes(name)) continue;
+    if (root === candidate && ['.agent-harness', '.git', '.taskmem', 'node_modules'].includes(name)) continue;
     const path = join(root, name);
     const entry = lstatSync(path);
     if (entry.isDirectory()) files.push(...candidateFiles(path));

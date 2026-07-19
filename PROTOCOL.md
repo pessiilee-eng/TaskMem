@@ -3,7 +3,7 @@
 1. Validate the project TaskMem at session start.
 2. Read `STATE.md`, then its `active_task` when present.
 3. Treat STATE as the only current-work authority.
-4. Collect project name, goal, agent mode, controller, stage, and next step exactly once during transactional initialization.
+4. Collect project name, goal, v3 agent mode (`single`, `multi-light`, `multi-heavy`, or `ultracode`), controller (`codex`, `claude_code`, or `hermes`), stage, and next step exactly once during transactional initialization. Legacy `multi` remains read-compatible only and is not a new v3 mode.
 5. Write checkpoints at task start/switch, acceptance, pause, handoff, and session end.
 6. Use compare-before-write. A stale held timestamp records a conflict and never overwrites STATE.
 7. Only the controller writes TaskMem. Subagents, when authorized, return summaries.
