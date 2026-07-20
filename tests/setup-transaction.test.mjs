@@ -924,6 +924,71 @@ for (const [operationId, boundary] of [
   });
 }
 
+test('publish successor rejects unrelated completed-target drift before any recovery mutation', () => {
+  const fx = fixture();
+  try {
+    const { controls, journal } = crashTransaction(fx, 'after-journal-temp-publish-published-codex');
+    const journalTemp = `${controls.journal}.tmp-${journal.transaction_id}`;
+    const successor = JSON.parse(readFileSync(journalTemp, 'utf8'));
+    const launcher = successor.operations.find(operation => operation.id === 'launcher');
+    writeMode(launcher.path, 'unrelated launcher publish drift\n', launcher.mode);
+    launcher.target_state = descriptor(launcher.path);
+    rebindJournal(successor);
+    persistJournal(journalTemp, successor);
+    const primaryBytes = readFileSync(controls.journal);
+    const tempBytes = readFileSync(journalTemp);
+    const targetsBefore = snapshot(fx.controlled);
+    const backupBefore = snapshot([journal.backup_root]);
+
+    assert.throws(
+      () => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }),
+      /successor.*closure|unrelated.*target|transition/i,
+    );
+    assert.deepEqual(snapshot(fx.controlled), targetsBefore);
+    assert.deepEqual(snapshot([journal.backup_root]), backupBefore);
+    assert.deepEqual(readFileSync(controls.journal), primaryBytes);
+    assert.deepEqual(readFileSync(journalTemp), tempBytes);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('rollback successor rejects unrelated completed-target drift before any recovery mutation', () => {
+  const fx = fixture();
+  try {
+    const { controls, journal } = crashTransaction(fx);
+    assert.throws(
+      () => recoverInterruptedTransaction(
+        { taskmemHome: fx.taskmemHome },
+        { crashAt: 'after-journal-temp-rollback-hermes' },
+      ),
+      /simulated process death/i,
+    );
+    const journalTemp = `${controls.journal}.tmp-${journal.transaction_id}`;
+    const successor = JSON.parse(readFileSync(journalTemp, 'utf8'));
+    const provider = successor.operations.find(operation => operation.id === 'codex');
+    writeMode(provider.path, 'unrelated provider rollback drift\n', provider.mode);
+    provider.target_state = descriptor(provider.path);
+    rebindJournal(successor);
+    persistJournal(journalTemp, successor);
+    const primaryBytes = readFileSync(controls.journal);
+    const tempBytes = readFileSync(journalTemp);
+    const targetsBefore = snapshot(fx.controlled);
+    const backupBefore = snapshot([journal.backup_root]);
+
+    assert.throws(
+      () => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }),
+      /successor.*closure|unrelated.*target|transition/i,
+    );
+    assert.deepEqual(snapshot(fx.controlled), targetsBefore);
+    assert.deepEqual(snapshot([journal.backup_root]), backupBefore);
+    assert.deepEqual(readFileSync(controls.journal), primaryBytes);
+    assert.deepEqual(readFileSync(journalTemp), tempBytes);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
 for (const [label, corrupt, verifyTemp] of [
   ['invalid JSON', temp => writeMode(temp, '{not-json\n'), (_temp, stat) => assert.equal(stat.isFile(), true)],
   ['wrong mode', temp => chmodSync(temp, 0o644), (_temp, stat) => assert.equal(stat.mode & 0o777, 0o644)],
