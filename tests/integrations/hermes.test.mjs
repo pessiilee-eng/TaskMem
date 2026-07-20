@@ -129,13 +129,24 @@ for (const [name, tamper] of hermesProvenanceTampering) {
 }
 
 test('Hermes legacy YAML restores from an allowlist ID without a command snapshot', () => {
-  const legacy = 'hooks:\n  pre_llm_call:\n    - command: "/usr/bin/env node $HOME/.taskmem/adapters/hermes-first-turn.mjs"\n      timeout: 10\n';
+  const legacyCommandLine = '    - command: "/usr/bin/env node $HOME/.taskmem/adapters/hermes-first-turn.mjs"';
+  const managedCommandLine = '    - command: "/usr/bin/env node /home/dev/.taskmem/adapters/hermes-first-turn.mjs"';
+  const legacy = `# keep comment\r\nmodel: local\r\nhooks:\r\n  pre_llm_call:\r\n${legacyCommandLine}\r\n      timeout: 10\r\nother: untouched\r\n`;
   const setup = hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': legacy } });
+  assert.equal(setup.targets[1].plan.after, legacy.replace(legacyCommandLine, managedCommandLine));
   const installedPlan = { provider: setup.provider, targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
   assert.equal(installedPlan.targets[1].plan.locator.undo.legacy_id, 'hermes-home-hook-v1');
   assert.equal(JSON.stringify(installedPlan).includes('$HOME'), false);
   const files = { 'SOUL.md': setup.targets[0].plan.after, 'config.yaml': setup.targets[1].plan.after };
   assert.equal(hermesIntegration.planUninstall({ ...runtime, files, installedPlan }).targets[1].plan.after, legacy);
+});
+
+test('Hermes rejects semantically equivalent legacy commands without canonical command-line bytes', () => {
+  const nonCanonical = 'hooks:\n  pre_llm_call:\n    - command:  "/usr/bin/env node $HOME/.taskmem/adapters/hermes-first-turn.mjs"\n      timeout: 10\n';
+  assert.throws(
+    () => hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': nonCanonical } }),
+    /canonical legacy command line/i,
+  );
 });
 
 test('Hermes YAML ownership is parent-aware and migrates only the exact HOME legacy hook', () => {
