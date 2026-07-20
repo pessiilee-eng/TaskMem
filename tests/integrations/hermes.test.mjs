@@ -132,6 +132,13 @@ test('Hermes YAML ownership is parent-aware and migrates only the exact HOME leg
 
   const scopedDuplicates = 'one:\n  value: 1\ntwo:\n  value: 2\n';
   assert.doesNotThrow(() => hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': scopedDuplicates } }));
+  const currentCommand = '/usr/bin/env node /home/dev/.taskmem/adapters/hermes-first-turn.mjs';
+  const sibling = `hooks:\n  pre_llm_call:\n    - command: "echo keep"\n      timeout: 3\n    - command: "${currentCommand}"\n      timeout: 10\n`;
+  assert.equal(hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': sibling } }).targets[1].plan.action, 'adopt-managed-yaml-hook');
+  for (const command of [currentCommand, '/usr/bin/env node $HOME/.taskmem/adapters/hermes-first-turn.mjs']) {
+    const extraField = `hooks:\n  pre_llm_call:\n    - command: "${command}"\n      timeout: 10\n      user_flag: true\n`;
+    assert.throws(() => hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': extraField } }), /only command and timeout/i);
+  }
   assert.throws(() => hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': 'hooks:\n  pre_llm_call:\n    - command: "one"\n      command: "two"\n' } }), /duplicate key command/);
   assert.throws(() => hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': 'hooks:\n   pre_llm_call:\n' } }), /indentation/);
   assert.throws(() => hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': 'hooks:\n    pre_llm_call:\n' } }), /indentation/);
