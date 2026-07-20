@@ -147,6 +147,44 @@ function persistJournal(path, journal) {
   chmodSync(path, 0o600);
 }
 
+function rebindJournal(journal) {
+  const bindings = journal.operations.map((operation, index) => digest(JSON.stringify({
+    version: journal.version,
+    transaction_id: journal.transaction_id,
+    user_root: journal.user_root,
+    taskmem_home: journal.taskmem_home,
+    index,
+    id: operation.id,
+    path: operation.path,
+    type: operation.type,
+    mode: operation.mode,
+    before: operation.before,
+    after: operation.after,
+    snapshot_locator: operation.snapshot_locator,
+    publish_locator: operation.publish_locator,
+  })));
+  for (let index = 0; index < journal.operations.length; index += 1) {
+    journal.operations[index].operation_binding_sha256 = bindings[index];
+  }
+  journal.binding_sha256 = digest(JSON.stringify({
+    version: journal.version,
+    generation: journal.generation,
+    transaction_id: journal.transaction_id,
+    user_root: journal.user_root,
+    taskmem_home: journal.taskmem_home,
+    phase: journal.phase,
+    backup_root: journal.backup_root,
+    operations: journal.operations.map((operation, index) => ({
+      binding: bindings[index],
+      state: operation.state,
+      publish_state: operation.publish_state,
+      snapshot_state: operation.snapshot_state,
+      target_state: operation.target_state,
+    })),
+    doctor: journal.doctor,
+  }));
+}
+
 function crashProcess(fx, crash = 'after-hermes') {
   const context = typeof crash === 'string' ? { crashAt: crash } : crash;
   const label = String(context.crashAt || context.rollbackCrashAt || 'context').replaceAll(':', '-');
@@ -824,6 +862,225 @@ test('atomic journal interruption preserves the primary and cleans only its 0600
     rmSync(fx.root, { recursive: true, force: true });
   }
 });
+
+test('recovery promotes the atomic rollback-hermes successor before resuming rollback', () => {
+  const fx = fixture();
+  const before = snapshot(fx.controlled);
+  try {
+    const { controls, journal } = crashTransaction(fx);
+    assert.throws(
+      () => recoverInterruptedTransaction(
+        { taskmemHome: fx.taskmemHome },
+        { crashAt: 'after-journal-temp-rollback-hermes' },
+      ),
+      /simulated process death/i,
+    );
+    const journalTemp = `${controls.journal}.tmp-${journal.transaction_id}`;
+    assert.equal(existsSync(journalTemp), true);
+    const primary = JSON.parse(readFileSync(controls.journal, 'utf8'));
+    const successor = JSON.parse(readFileSync(journalTemp, 'utf8'));
+    assert.equal(successor.generation, primary.generation + 1);
+    assert.deepEqual(descriptor(fx.plan.operations.find(operation => operation.id === 'hermes').target),
+      fx.plan.operations.find(operation => operation.id === 'hermes').precondition);
+
+    const recovered = recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome });
+    assert.equal(recovered.action, 'rolled-back-interrupted-transaction');
+    assert.deepEqual(snapshot(fx.controlled), before);
+    assert.equal(existsSync(journalTemp), false);
+    assert.equal(existsSync(controls.journal), false);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+for (const [operationId, boundary] of [
+  ['runtime', 'target-removed'],
+  ['runtime', 'published'],
+  ['manifest', 'target-removed'],
+  ['manifest', 'published'],
+]) {
+  test(`recovery promotes the atomic ${operationId} ${boundary} successor across nested target hashes`, () => {
+    const fx = fixture();
+    const before = snapshot(fx.controlled);
+    try {
+      const label = boundary === 'target-removed'
+        ? `publish-target-removed-${operationId}`
+        : `publish-published-${operationId}`;
+      const { controls, journal } = crashTransaction(fx, `after-journal-temp-${label}`);
+      const journalTemp = `${controls.journal}.tmp-${journal.transaction_id}`;
+      assert.equal(existsSync(journalTemp), true);
+      const primary = JSON.parse(readFileSync(controls.journal, 'utf8'));
+      const successor = JSON.parse(readFileSync(journalTemp, 'utf8'));
+      assert.equal(successor.generation, primary.generation + 1);
+
+      const recovered = recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome });
+      assert.equal(recovered.action, 'rolled-back-interrupted-transaction');
+      assert.deepEqual(snapshot(fx.controlled), before);
+      assert.equal(existsSync(journalTemp), false);
+      assert.equal(existsSync(controls.journal), false);
+    } finally {
+      rmSync(fx.root, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const [label, corrupt, verifyTemp] of [
+  ['invalid JSON', temp => writeMode(temp, '{not-json\n'), (_temp, stat) => assert.equal(stat.isFile(), true)],
+  ['wrong mode', temp => chmodSync(temp, 0o644), (_temp, stat) => assert.equal(stat.mode & 0o777, 0o644)],
+  ['directory type', temp => { rmSync(temp); mkdirSync(temp, { mode: 0o700 }); }, (_temp, stat) => assert.equal(stat.isDirectory(), true)],
+  ['symlink type', (temp, controls) => { rmSync(temp); symlinkSync(controls.journal, temp); }, (_temp, stat) => assert.equal(stat.isSymbolicLink(), true)],
+]) {
+  test(`recovery preserves primary and atomic temp for ${label}`, () => {
+    const fx = fixture();
+    try {
+      const { controls, journal } = crashTransaction(fx, 'after-journal-temp-operation-started-codex');
+      const journalTemp = `${controls.journal}.tmp-${journal.transaction_id}`;
+      corrupt(journalTemp, controls);
+      const primaryBytes = readFileSync(controls.journal);
+      const beforeRecovery = snapshot(fx.controlled);
+
+      assert.throws(
+        () => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }),
+        /journal.*temp|atomic.*temp|successor/i,
+      );
+      assert.deepEqual(snapshot(fx.controlled), beforeRecovery);
+      assert.deepEqual(readFileSync(controls.journal), primaryBytes);
+      assert.equal(existsSync(journalTemp), true);
+      verifyTemp(journalTemp, lstatSync(journalTemp));
+    } finally {
+      rmSync(fx.root, { recursive: true, force: true });
+    }
+  });
+}
+
+test('recovery rejects a valid but statically mismatched atomic temp without mutation', () => {
+  const fx = fixture();
+  try {
+    const { controls, journal } = crashTransaction(fx, 'after-journal-temp-operation-started-codex');
+    const journalTemp = `${controls.journal}.tmp-${journal.transaction_id}`;
+    const successor = JSON.parse(readFileSync(journalTemp, 'utf8'));
+    successor.pid += 1;
+    persistJournal(journalTemp, successor);
+    const primaryBytes = readFileSync(controls.journal);
+    const tempBytes = readFileSync(journalTemp);
+    const beforeRecovery = snapshot(fx.controlled);
+
+    assert.throws(() => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }), /static.*binding|transaction.*contract|successor/i);
+    assert.deepEqual(snapshot(fx.controlled), beforeRecovery);
+    assert.deepEqual(readFileSync(controls.journal), primaryBytes);
+    assert.deepEqual(readFileSync(journalTemp), tempBytes);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+for (const [label, mutate, expected] of [
+  ['non-successor generation', primary => structuredClone(primary), /generation.*successor|atomic.*successor/i],
+  ['skipped generation', (primary, successor) => {
+    successor.generation = primary.generation + 2;
+    rebindJournal(successor);
+    return successor;
+  }, /generation.*successor|atomic.*successor/i],
+  ['impossible phase and state transition', (_primary, successor) => {
+    successor.phase = 'committing';
+    successor.doctor.state = 'completed';
+    for (const operation of successor.operations) {
+      operation.state = 'completed';
+      operation.publish_state = 'published';
+      operation.target_state = { ...operation.after };
+    }
+    rebindJournal(successor);
+    return successor;
+  }, /transition|successor/i],
+  ['content-bearing operation', (_primary, successor) => {
+    successor.operations[0].content = 'must never be journaled';
+    return successor;
+  }, /content-free|journal.*content|successor/i],
+  ['content-bearing journal', (_primary, successor) => {
+    successor.content = 'must never be journaled';
+    return successor;
+  }, /content-free|journal.*content|successor/i],
+]) {
+  test(`recovery preserves evidence for ${label}`, () => {
+    const fx = fixture();
+    try {
+      const { controls, journal } = crashTransaction(fx, 'after-journal-temp-operation-started-codex');
+      const journalTemp = `${controls.journal}.tmp-${journal.transaction_id}`;
+      const primary = JSON.parse(readFileSync(controls.journal, 'utf8'));
+      const successor = JSON.parse(readFileSync(journalTemp, 'utf8'));
+      persistJournal(journalTemp, mutate(primary, successor));
+      const primaryBytes = readFileSync(controls.journal);
+      const tempBytes = readFileSync(journalTemp);
+      const beforeRecovery = snapshot(fx.controlled);
+
+      assert.throws(() => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }), expected);
+      assert.deepEqual(snapshot(fx.controlled), beforeRecovery);
+      assert.deepEqual(readFileSync(controls.journal), primaryBytes);
+      assert.deepEqual(readFileSync(journalTemp), tempBytes);
+    } finally {
+      rmSync(fx.root, { recursive: true, force: true });
+    }
+  });
+}
+
+test('recovery preserves two ambiguous atomic temp candidates without mutation', () => {
+  const fx = fixture();
+  try {
+    const { controls, journal } = crashTransaction(fx, 'after-journal-temp-operation-started-codex');
+    const journalTemp = `${controls.journal}.tmp-${journal.transaction_id}`;
+    const initialTemp = `${controls.journal}.tmp-initial`;
+    writeMode(initialTemp, readFileSync(journalTemp), 0o600);
+    const primaryBytes = readFileSync(controls.journal);
+    const journalTempBytes = readFileSync(journalTemp);
+    const initialTempBytes = readFileSync(initialTemp);
+    const beforeRecovery = snapshot(fx.controlled);
+
+    assert.throws(() => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }), /ambiguous.*temp|multiple.*temp/i);
+    assert.deepEqual(snapshot(fx.controlled), beforeRecovery);
+    assert.deepEqual(readFileSync(controls.journal), primaryBytes);
+    assert.deepEqual(readFileSync(journalTemp), journalTempBytes);
+    assert.deepEqual(readFileSync(initialTemp), initialTempBytes);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+for (const [label, drift, shouldRecover] of [
+  ['healthy newer primary', null, true],
+  ['drifted newer primary', path => writeMode(path, 'newer primary drift\n'), false],
+]) {
+  test(`recovery cleans a stale older temp only after proving a ${label}`, () => {
+    const fx = fixture();
+    const original = snapshot(fx.controlled);
+    try {
+      const { controls, journal } = crashTransaction(fx, 'after-journal-temp-operation-started-codex');
+      const journalTemp = `${controls.journal}.tmp-${journal.transaction_id}`;
+      const older = JSON.parse(readFileSync(controls.journal, 'utf8'));
+      const newer = JSON.parse(readFileSync(journalTemp, 'utf8'));
+      persistJournal(controls.journal, newer);
+      persistJournal(journalTemp, older);
+      if (drift) drift(fx.plan.operations.find(operation => operation.id === 'codex').target);
+      const primaryBytes = readFileSync(controls.journal);
+      const tempBytes = readFileSync(journalTemp);
+      const beforeRecovery = snapshot(fx.controlled);
+
+      if (shouldRecover) {
+        const recovered = recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome });
+        assert.equal(recovered.action, 'rolled-back-interrupted-transaction');
+        assert.deepEqual(snapshot(fx.controlled), original);
+        assert.equal(existsSync(journalTemp), false);
+        assert.equal(existsSync(controls.journal), false);
+      } else {
+        assert.throws(() => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }), /target.*drift|state.*differs/i);
+        assert.deepEqual(snapshot(fx.controlled), beforeRecovery);
+        assert.deepEqual(readFileSync(controls.journal), primaryBytes);
+        assert.deepEqual(readFileSync(journalTemp), tempBytes);
+      }
+    } finally {
+      rmSync(fx.root, { recursive: true, force: true });
+    }
+  });
+}
 
 test('initial atomic journal interruption is adopted and cleaned without an orphan backup', () => {
   const fx = fixture();
