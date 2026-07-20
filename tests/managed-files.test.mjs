@@ -48,6 +48,23 @@ test('markdown planners fail closed on changed, duplicate, and malformed owned m
   assert.throws(() => planMarkdownBlock('', { ...block, content: `owned ${block.open} content\n` }), /marker text/);
 });
 
+test('markdown migration requires an exact known digest and semantic superset', () => {
+  const legacy = `${block.open}\nlegacy policy\n${block.close}`;
+  const current = `User rule\n\n${legacy}\n`;
+  const legacyEntry = { label: 'known-v2', sha256: sha256Text(legacy), semantic_clause_ids: ['runtime-authority'] };
+  const next = { ...block, clauseIds: ['runtime-authority', 'checkpoint-cas'] };
+  const migrated = planMarkdownBlock(current, next, { legacyBlocks: [legacyEntry] });
+  assert.equal(migrated.action, 'replace-legacy-managed-block');
+  assert.equal(migrated.locator.legacy_label, 'known-v2');
+  assert.equal(migrated.locator.legacy_managed_sha256, legacyEntry.sha256);
+  assert.equal(migrated.after, `User rule\n\n${block.open}\n${block.content}${block.close}\n`);
+
+  assert.throws(() => planMarkdownBlock(current, next), /unknown managed block digest/);
+  assert.throws(() => planMarkdownBlock(current, next, { legacyBlocks: [{ ...legacyEntry, sha256: sha256Text('other') }] }), /unknown managed block digest/);
+  assert.throws(() => planMarkdownBlock(current, { ...next, clauseIds: [] }, { legacyBlocks: [legacyEntry] }), /semantic superset/);
+  assert.throws(() => planMarkdownBlock(current, next, { legacyBlocks: [{ label: 'malformed', sha256: legacyEntry.sha256 }] }), /legacy digest entry/);
+});
+
 test('json planners adopt exact entries, preserve unrelated hook order, and fail closed on conflicts', () => {
   const owned = { type: 'command', command: 'node /home/dev/.taskmem/adapters/claude-session-start.sh', timeout: 10 };
   const locator = { path: ['hooks', 'SessionStart'], collection: 'array' };

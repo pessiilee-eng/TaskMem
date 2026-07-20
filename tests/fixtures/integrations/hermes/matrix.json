@@ -1,0 +1,18 @@
+{
+  "cases": [
+    { "name": "absent", "yaml": "", "action": "append-managed-yaml-hook" },
+    { "name": "adopt", "derive_from": "absent", "action": "adopt-managed-yaml-hook" },
+    { "name": "preserve", "yaml": "model: local\n", "preserves": "model: local" },
+    { "name": "refuse", "yaml": "hooks:\n\tpre_llm_call: []\n", "error": "tabs" },
+    { "name": "legacy", "yaml": "hooks:\n  pre_llm_call:\n    - command: \"/usr/bin/env node $HOME/.taskmem/adapters/hermes-first-turn.mjs\"\n      timeout: 10\n", "action": "replace-legacy-managed-yaml-hook" },
+    { "name": "idempotence", "derive_from": "absent" },
+    { "name": "verify", "derive_from": "absent", "status": "configured_pending_consent" },
+    { "name": "uninstall", "derive_from": "absent", "restores": "" }
+  ],
+  "consent": [
+    { "name": "non-tty-pending", "status": "configured_pending_consent" },
+    { "name": "exact-preapproved", "text": "{\"event\":\"pre_llm_call\",\"command\":\"/usr/bin/env node /home/dev/.taskmem/adapters/hermes-first-turn.mjs\"}", "status": "healthy" },
+    { "name": "malformed", "text": "{bad", "status": "consent_state_unverified" },
+    { "name": "concurrently-changing", "snapshots": ["{\"event\":\"pre_llm_call\",\"command\":\"/usr/bin/env node /home/dev/.taskmem/adapters/hermes-first-turn.mjs\"}", "[]"], "status": "consent_state_unverified" }
+  ]
+}

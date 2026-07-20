@@ -1,0 +1,12 @@
+{
+  "cases": [
+    { "name": "absent", "settings": "{}", "action": "update-managed-json-entries" },
+    { "name": "adopt", "derive_from": "absent", "action": "adopt-managed-json-entries" },
+    { "name": "preserve", "settings": "{\"unrelated\":true}", "preserves": "unrelated" },
+    { "name": "refuse", "settings": "{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bash other-taskmem.sh\"}]}]}}", "error": "TaskMem" },
+    { "name": "legacy", "settings": "{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bash \\\"$HOME/.taskmem/adapters/claude-session-start.sh\\\"\"}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bash \\\"$HOME/.taskmem/adapters/claude-stop-check.sh\\\"\"}]}]}}", "action": "update-managed-json-entries" },
+    { "name": "idempotence", "derive_from": "absent" },
+    { "name": "verify", "derive_from": "absent", "status": "healthy" },
+    { "name": "uninstall", "derive_from": "absent", "restores": "{}" }
+  ]
+}

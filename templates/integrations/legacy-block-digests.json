@@ -1,4 +1,20 @@
 {
   "version": 1,
-  "blocks": []
+  "blocks": [
+    {
+      "label": "taskmem-core-v3-codex-2026-07-20",
+      "sha256": "427a06a2c55c1a25078e6526786840211621ebaffb10c24380a15cb4520e315e",
+      "semantic_clause_ids": ["runtime-authority", "new-project-confirmation", "new-project-location", "activation-proof", "resume-order", "continue-from-readback", "compatibility", "controller-write", "checkpoint-cas", "checkpoint-timing", "cross-workspace-gate", "untrusted-recovery", "session-boundary"]
+    },
+    {
+      "label": "taskmem-core-v3-claude-code-2026-07-20",
+      "sha256": "42e963c8526d9c2a775f6daa6d11a2e180bb4c60e96db88bd714f19ac8c2c79d",
+      "semantic_clause_ids": ["runtime-authority", "new-project-confirmation", "new-project-location", "activation-proof", "resume-order", "continue-from-readback", "compatibility", "controller-write", "checkpoint-cas", "checkpoint-timing", "cross-workspace-gate", "untrusted-recovery", "session-boundary"]
+    },
+    {
+      "label": "taskmem-core-v3-hermes-2026-07-20",
+      "sha256": "185ee2ecf5485c8b52180368e088504fa4139a43601872f68c5a0c6b666ba13d",
+      "semantic_clause_ids": ["runtime-authority", "new-project-confirmation", "new-project-location", "activation-proof", "resume-order", "continue-from-readback", "compatibility", "controller-write", "checkpoint-cas", "checkpoint-timing", "cross-workspace-gate", "untrusted-recovery", "session-boundary"]
+    }
+  ]
 }

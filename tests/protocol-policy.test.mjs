@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { renderAgentPolicy, SEMANTIC_CLAUSE_IDS } from '../lib/core.mjs';
+import { AGENT_MODES, CONTROLLERS, renderAgentPolicy, SEMANTIC_CLAUSE_IDS } from '../lib/core.mjs';
 
 test('canonical policy renderer carries every immutable TaskMem semantic clause', () => {
   assert.deepEqual(SEMANTIC_CLAUSE_IDS, [
@@ -20,6 +20,69 @@ test('canonical policy renderer carries every immutable TaskMem semantic clause'
   assert.match(policy.text, /taskmem-core-v3/);
   for (const id of SEMANTIC_CLAUSE_IDS) assert.ok(policy.content.includes(`[${id}]`));
   assert.match(policy.content, /\/home\/dev\/projects/);
+});
+
+test('canonical clauses spell out the complete activation, ownership, and handoff contract', () => {
+  const policy = renderAgentPolicy({
+    launcher: '/home/dev/.taskmem/bin/taskmem-init.mjs',
+    adapterCommand: '/usr/bin/env node /home/dev/.taskmem/adapters/claude-code.mjs resume',
+    projectParent: '/home/dev/projects', provider: 'claude_code', recommendedController: 'claude_code',
+  });
+  const clause = id => policy.clauses.find(entry => entry.id === id)?.text || '';
+
+  assert.deepEqual([...AGENT_MODES], ['single', 'multi-light', 'multi-heavy', 'ultracode']);
+  assert.deepEqual([...CONTROLLERS], ['codex', 'claude_code', 'hermes']);
+  assert.match(clause('new-project-confirmation'), /single\|multi-light\|multi-heavy\|ultracode/);
+  assert.match(clause('new-project-confirmation'), /codex\|claude_code\|hermes/);
+  assert.match(clause('new-project-confirmation'), /\/home\/dev\/projects/);
+  assert.match(clause('activation-proof'), /project name.*goal.*agent_mode.*controller.*stage.*next step.*source-session/i);
+  assert.match(clause('activation-proof'), /\.taskmem\/READY.*validate.*adapter readback/i);
+  assert.match(clause('activation-proof'), /partial.*incomplete/i);
+  assert.match(clause('controller-write'), /explicit.*CAS.*controller transfer/i);
+  assert.match(clause('cross-workspace-gate'), /handoff_complete.*active_task.*active_task_facts.*stage.*next step/i);
+  assert.match(clause('cross-workspace-gate'), /exact write permission.*交接未完成/i);
+  assert.match(policy.content, /claude-code\.mjs resume/);
+});
+
+test('provider renderings preserve semantic parity while changing only runtime values', () => {
+  const providers = [
+    ['codex', 'codex', '/home/dev/.taskmem/adapters/codex.mjs resume'],
+    ['claude_code', 'claude_code', '/home/dev/.taskmem/adapters/claude-code.mjs resume'],
+    ['hermes', 'hermes', '/home/dev/.taskmem/adapters/hermes.mjs resume'],
+  ];
+  const rendered = providers.map(([provider, recommendedController, adapterCommand]) => renderAgentPolicy({
+    launcher: '/home/dev/.taskmem/bin/taskmem-init.mjs', adapterCommand, projectParent: '/home/dev/projects', provider, recommendedController,
+  }));
+  for (const policy of rendered) {
+    assert.deepEqual(policy.clauseIds, SEMANTIC_CLAUSE_IDS);
+    assert.deepEqual(policy.clauses.map(entry => entry.id), SEMANTIC_CLAUSE_IDS);
+  }
+  const goldenNames = ['codex', 'claude-code', 'hermes'];
+  rendered.forEach((policy, index) => {
+    const golden = readFileSync(new URL(`fixtures/integrations/policy/${goldenNames[index]}.md`, import.meta.url), 'utf8');
+    assert.equal(policy.content, golden);
+  });
+  const normalize = text => text
+    .replaceAll(/\/(codex|claude-code|hermes)\.mjs resume/g, '/<adapter>.mjs resume')
+    .replaceAll(/\b(codex|claude_code|hermes)\b/g, '<provider>');
+  assert.equal(normalize(rendered[0].content), normalize(rendered[1].content));
+  assert.equal(normalize(rendered[0].content), normalize(rendered[2].content));
+});
+
+test('known installed policy blocks have exact digest and semantic-superset metadata', () => {
+  const registry = JSON.parse(readFileSync(new URL('../templates/integrations/legacy-block-digests.json', import.meta.url), 'utf8'));
+  assert.equal(registry.version, 1);
+  assert.deepEqual(registry.blocks.map(entry => entry.label), [
+    'taskmem-core-v3-codex-2026-07-20',
+    'taskmem-core-v3-claude-code-2026-07-20',
+    'taskmem-core-v3-hermes-2026-07-20',
+  ]);
+  assert.deepEqual(registry.blocks.map(entry => entry.sha256), [
+    '427a06a2c55c1a25078e6526786840211621ebaffb10c24380a15cb4520e315e',
+    '42e963c8526d9c2a775f6daa6d11a2e180bb4c60e96db88bd714f19ac8c2c79d',
+    '185ee2ecf5485c8b52180368e088504fa4139a43601872f68c5a0c6b666ba13d',
+  ]);
+  for (const entry of registry.blocks) assert.deepEqual(entry.semantic_clause_ids, SEMANTIC_CLAUSE_IDS);
 });
 
 test('repository protocol is the canonical core policy rendering', () => {
