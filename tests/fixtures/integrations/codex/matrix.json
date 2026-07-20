@@ -7,6 +7,7 @@
     { "name": "legacy", "registry_label": "taskmem-core-v3-codex-2026-07-20" },
     { "name": "idempotence", "derive_from": "absent" },
     { "name": "verify", "derive_from": "absent", "status": "healthy" },
-    { "name": "uninstall", "derive_from": "absent", "restores": "" }
+    { "name": "uninstall", "derive_from": "absent", "restores": "" },
+    { "name": "drift", "derive_from": "absent", "status": "drifted" }
   ]
 }

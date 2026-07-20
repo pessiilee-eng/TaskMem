@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { claudeCodeIntegration } from '../../lib/integrations/claude-code.mjs';
-import { sha256Text, verifyManagedRegion } from '../../lib/managed-files.mjs';
+import { durableManagedPlan, sha256Text, verifyManagedRegion } from '../../lib/managed-files.mjs';
 
 const runtime = {
   launcher: '/home/dev/.local/bin/taskmem', taskmemHome: '/home/dev/.taskmem', projectParent: '/home/dev/projects', claudeHome: '/home/dev/.claude',
@@ -52,6 +52,37 @@ test('Claude verify and uninstall restore the exact original settings and create
   assert.deepEqual(JSON.parse(uninstall.targets[1].plan.after), { unrelated: true });
 });
 
+test('Claude durable structural provenance restores unrelated bytes without snapshots', () => {
+  const beforeSettings = '{\n  "unrelated":  true\n}\n';
+  const setup = claudeCodeIntegration.planSetup({ ...runtime, files: { 'CLAUDE.md': '', 'settings.json': beforeSettings } });
+  assert.equal(setup.targets.some(target => Object.hasOwn(target, 'previous')), false);
+  const installedPlan = {
+    provider: setup.provider,
+    targets: setup.targets.map(target => ({ kind: target.kind, target: target.target, owner: target.owner, plan: durableManagedPlan(target.plan) })),
+  };
+  assert.equal(JSON.stringify(installedPlan).includes('unrelated'), false);
+  const files = { 'CLAUDE.md': setup.targets[0].plan.after, 'settings.json': setup.targets[1].plan.after };
+  assert.equal(claudeCodeIntegration.verify({ ...runtime, files, installedPlan }).status, 'healthy');
+  assert.equal(claudeCodeIntegration.planUninstall({ ...runtime, files, installedPlan }).targets[1].plan.after, beforeSettings);
+
+  const locatorDrift = structuredClone(installedPlan);
+  locatorDrift.targets[1].plan.locator.entries[0].undo.offset += 1;
+  assert.equal(claudeCodeIntegration.verify({ ...runtime, files, installedPlan: locatorDrift }).status, 'drifted');
+  assert.throws(() => claudeCodeIntegration.planUninstall({ ...runtime, files, installedPlan: locatorDrift }), /insertion provenance/);
+});
+
+test('Claude legacy handlers restore from allowlist IDs without handler snapshots', () => {
+  const legacy = '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash \\"$HOME/.taskmem/adapters/claude-session-start.sh\\""}]}],"Stop":[{"hooks":[{"type":"command","command":"bash \\"$HOME/.taskmem/adapters/claude-stop-check.sh\\""}]}]}}';
+  const setup = claudeCodeIntegration.planSetup({ ...runtime, files: { 'settings.json': legacy } });
+  const installedPlan = { provider: setup.provider, targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  assert.deepEqual(installedPlan.targets[1].plan.locator.entries.map(entry => entry.undo.legacy_id), [
+    'claude-session-start-no-timeout-v1', 'claude-stop-no-timeout-v1',
+  ]);
+  assert.equal(JSON.stringify(installedPlan).includes('claude-session-start.sh'), false);
+  const files = { 'CLAUDE.md': setup.targets[0].plan.after, 'settings.json': setup.targets[1].plan.after };
+  assert.equal(claudeCodeIntegration.planUninstall({ ...runtime, files, installedPlan }).targets[1].plan.after, legacy);
+});
+
 test('Claude composes one verifiable settings transition and migrates omitted-matcher legacy handlers', () => {
   const legacy = JSON.stringify({ hooks: {
     SessionStart: [{ hooks: [{ type: 'command', command: 'bash "$HOME/.taskmem/adapters/claude-session-start.sh"' }] }],
@@ -81,13 +112,36 @@ test('Claude composes one verifiable settings transition and migrates omitted-ma
 
 test('Claude on-disk fixture matrix covers setup, migration, and lifecycle boundaries', () => {
   const matrix = JSON.parse(readFileSync(new URL('../fixtures/integrations/claude-code/matrix.json', import.meta.url), 'utf8'));
-  assert.deepEqual(matrix.cases.map(entry => entry.name), ['absent', 'adopt', 'preserve', 'refuse', 'legacy', 'idempotence', 'verify', 'uninstall']);
-  for (const fixture of matrix.cases.filter(entry => entry.settings && !entry.error)) {
-    const plan = claudeCodeIntegration.planSetup({ ...runtime, files: { 'settings.json': fixture.settings } });
-    const target = plan.targets[1];
-    if (fixture.action) assert.equal(target.plan.action, fixture.action);
-    if (fixture.preserves) assert.equal(JSON.parse(target.plan.after)[fixture.preserves], true);
+  assert.deepEqual(matrix.cases.map(entry => entry.name), ['absent', 'adopt', 'preserve', 'refuse', 'legacy', 'idempotence', 'verify', 'uninstall', 'drift']);
+  const absent = claudeCodeIntegration.planSetup({ ...runtime, files: { 'settings.json': '{}' } });
+  const installedPlan = { provider: absent.provider, targets: absent.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  const applied = { 'CLAUDE.md': absent.targets[0].plan.after, 'settings.json': absent.targets[1].plan.after };
+  let executed = 0;
+  for (const fixture of matrix.cases) {
+    executed += 1;
+    if (['absent', 'preserve', 'legacy'].includes(fixture.name)) {
+      const plan = claudeCodeIntegration.planSetup({ ...runtime, files: { 'settings.json': fixture.settings } });
+      if (fixture.action) assert.equal(plan.targets[1].plan.action, fixture.action);
+      if (fixture.preserves) assert.equal(JSON.parse(plan.targets[1].plan.after)[fixture.preserves], true);
+    } else if (fixture.name === 'refuse') {
+      assert.throws(() => claudeCodeIntegration.planSetup({ ...runtime, files: { 'settings.json': fixture.settings } }), new RegExp(fixture.error));
+    } else if (fixture.name === 'adopt' || fixture.name === 'idempotence') {
+      const repeated = claudeCodeIntegration.planSetup({ ...runtime, files: applied });
+      assert.equal(repeated.targets[1].plan.action, 'adopt-managed-json-entries');
+      assert.equal(repeated.targets[1].plan.after, applied['settings.json']);
+      if (fixture.name === 'adopt') {
+        const adoptedPlan = { provider: repeated.provider, targets: repeated.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+        assert.doesNotMatch(claudeCodeIntegration.planUninstall({ ...runtime, files: applied, installedPlan: adoptedPlan }).targets[1].plan.after, /taskmem/i);
+      }
+    } else if (fixture.name === 'verify') {
+      assert.equal(claudeCodeIntegration.verify({ ...runtime, files: applied, installedPlan }).status, fixture.status);
+    } else if (fixture.name === 'uninstall') {
+      assert.equal(claudeCodeIntegration.planUninstall({ ...runtime, files: applied, installedPlan }).targets[1].plan.after, fixture.restores);
+    } else if (fixture.name === 'drift') {
+      const files = { ...applied, 'settings.json': `${applied['settings.json']} ` };
+      assert.equal(claudeCodeIntegration.verify({ ...runtime, files, installedPlan }).status, fixture.status);
+      assert.throws(() => claudeCodeIntegration.planUninstall({ ...runtime, files, installedPlan }), /drift/);
+    } else assert.fail(`unhandled Claude fixture row: ${fixture.name}`);
   }
-  const refusal = matrix.cases.find(entry => entry.name === 'refuse');
-  assert.throws(() => claudeCodeIntegration.planSetup({ ...runtime, files: { 'settings.json': refusal.settings } }), new RegExp(refusal.error));
+  assert.equal(executed, matrix.cases.length);
 });

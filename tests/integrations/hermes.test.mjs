@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { hermesIntegration } from '../../lib/integrations/hermes.mjs';
+import { durableManagedPlan } from '../../lib/managed-files.mjs';
 
 const runtime = { launcher: '/home/dev/.local/bin/taskmem', taskmemHome: '/home/dev/.taskmem', projectParent: '/home/dev/projects', hermesHome: '/home/dev/.hermes' };
 
@@ -44,6 +45,26 @@ test('Hermes verify and uninstall restore exact policy and YAML provenance witho
   assert.equal(JSON.stringify(uninstall).includes('shell-hooks-allowlist.json'), false);
 });
 
+test('Hermes durable provenance reverses managed YAML without retaining user scalars', () => {
+  const before = { 'SOUL.md': '', 'config.yaml': 'model: private-local\n' };
+  const setup = hermesIntegration.planSetup({ ...runtime, files: before });
+  const installedPlan = { provider: setup.provider, targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  assert.equal(JSON.stringify(installedPlan).includes('private-local'), false);
+  const files = { 'SOUL.md': setup.targets[0].plan.after, 'config.yaml': setup.targets[1].plan.after };
+  assert.equal(hermesIntegration.verify({ ...runtime, files, installedPlan }).status, 'configured_pending_consent');
+  assert.deepEqual(hermesIntegration.planUninstall({ ...runtime, files, installedPlan }).targets.map(target => target.plan.after), [before['SOUL.md'], before['config.yaml']]);
+});
+
+test('Hermes legacy YAML restores from an allowlist ID without a command snapshot', () => {
+  const legacy = 'hooks:\n  pre_llm_call:\n    - command: "/usr/bin/env node $HOME/.taskmem/adapters/hermes-first-turn.mjs"\n      timeout: 10\n';
+  const setup = hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': legacy } });
+  const installedPlan = { provider: setup.provider, targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  assert.equal(installedPlan.targets[1].plan.locator.undo.legacy_id, 'hermes-home-hook-v1');
+  assert.equal(JSON.stringify(installedPlan).includes('$HOME'), false);
+  const files = { 'SOUL.md': setup.targets[0].plan.after, 'config.yaml': setup.targets[1].plan.after };
+  assert.equal(hermesIntegration.planUninstall({ ...runtime, files, installedPlan }).targets[1].plan.after, legacy);
+});
+
 test('Hermes YAML ownership is parent-aware and migrates only the exact HOME legacy hook', () => {
   const nested = 'profile:\n  hooks:\n    pre_llm_call:\n      - command: "keep nested"\nmodel: local\n';
   const nestedPlan = hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': nested } });
@@ -63,26 +84,55 @@ test('Hermes YAML ownership is parent-aware and migrates only the exact HOME leg
   assert.doesNotMatch(migrated.after, /\$HOME/);
   const wrongLegacy = legacy.replace('hermes-first-turn.mjs', 'other-taskmem.mjs');
   assert.throws(() => hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': wrongLegacy } }), /conflicting TaskMem hook/);
+  assert.throws(() => hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': 'hooks: disabled\n' } }), /hooks.*mapping/i);
+  assert.throws(() => hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': 'hooks:\n  pre_llm_call: disabled\n' } }), /pre_llm_call.*mapping/i);
 });
 
 test('Hermes on-disk fixture matrix covers lifecycle, parser, consent, and mutation boundaries', () => {
   const matrix = JSON.parse(readFileSync(new URL('../fixtures/integrations/hermes/matrix.json', import.meta.url), 'utf8'));
-  assert.deepEqual(matrix.cases.map(entry => entry.name), ['absent', 'adopt', 'preserve', 'refuse', 'legacy', 'idempotence', 'verify', 'uninstall']);
-  for (const fixture of matrix.cases.filter(entry => Object.hasOwn(entry, 'yaml') && !entry.error)) {
-    const plan = hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': fixture.yaml } });
-    if (fixture.action) assert.equal(plan.targets[1].plan.action, fixture.action);
-    if (fixture.preserves) assert.match(plan.targets[1].plan.after, new RegExp(fixture.preserves));
+  assert.deepEqual(matrix.cases.map(entry => entry.name), [
+    'absent', 'adopt', 'preserve', 'refuse', 'legacy', 'idempotence', 'verify', 'uninstall', 'scalar-hooks', 'scalar-pre-llm', 'drift',
+  ]);
+  const absent = hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': '' } });
+  const installedPlan = { provider: absent.provider, targets: absent.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  const applied = { 'SOUL.md': absent.targets[0].plan.after, 'config.yaml': absent.targets[1].plan.after };
+  let executed = 0;
+  for (const fixture of matrix.cases) {
+    executed += 1;
+    if (['absent', 'preserve', 'legacy'].includes(fixture.name)) {
+      const plan = hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': fixture.yaml } });
+      if (fixture.action) assert.equal(plan.targets[1].plan.action, fixture.action);
+      if (fixture.preserves) assert.match(plan.targets[1].plan.after, new RegExp(fixture.preserves));
+    } else if (['refuse', 'scalar-hooks', 'scalar-pre-llm'].includes(fixture.name)) {
+      assert.throws(() => hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': fixture.yaml } }), new RegExp(fixture.error));
+    } else if (fixture.name === 'adopt' || fixture.name === 'idempotence') {
+      const repeated = hermesIntegration.planSetup({ ...runtime, files: applied });
+      assert.equal(repeated.targets[1].plan.action, 'adopt-managed-yaml-hook');
+      assert.equal(repeated.targets[1].plan.after, applied['config.yaml']);
+      if (fixture.name === 'adopt') {
+        const adoptedPlan = { provider: repeated.provider, targets: repeated.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+        assert.doesNotMatch(hermesIntegration.planUninstall({ ...runtime, files: applied, installedPlan: adoptedPlan }).targets[1].plan.after, /taskmem/i);
+      }
+    } else if (fixture.name === 'verify') {
+      assert.equal(hermesIntegration.verify({ ...runtime, files: applied, installedPlan }).status, fixture.status);
+    } else if (fixture.name === 'uninstall') {
+      assert.equal(hermesIntegration.planUninstall({ ...runtime, files: applied, installedPlan }).targets[1].plan.after, fixture.restores);
+    } else if (fixture.name === 'drift') {
+      const files = { ...applied, 'config.yaml': `${applied['config.yaml']}# drift\n` };
+      assert.equal(hermesIntegration.verify({ ...runtime, files, installedPlan }).status, fixture.status);
+      assert.throws(() => hermesIntegration.planUninstall({ ...runtime, files, installedPlan }), /drift/);
+    } else assert.fail(`unhandled Hermes fixture row: ${fixture.name}`);
   }
-  const refusal = matrix.cases.find(entry => entry.name === 'refuse');
-  assert.throws(() => hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': refusal.yaml } }), new RegExp(refusal.error));
-  const setup = hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': '' } });
-  const files = { 'SOUL.md': setup.targets[0].plan.after, 'config.yaml': setup.targets[1].plan.after };
+  assert.equal(executed, matrix.cases.length);
+  let consentExecuted = 0;
   for (const fixture of matrix.consent) {
-    const result = hermesIntegration.verify({ ...runtime, files, installedPlan: setup, consentText: fixture.text, consentSnapshots: fixture.snapshots });
+    consentExecuted += 1;
+    const result = hermesIntegration.verify({ ...runtime, files: applied, installedPlan, consentText: fixture.text, consentSnapshots: fixture.snapshots });
     assert.equal(result.status, fixture.status, fixture.name);
   }
+  assert.equal(consentExecuted, matrix.consent.length);
   let mutations = 0;
   hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': '' }, write: () => mutations++, rename: () => mutations++, remove: () => mutations++ });
-  hermesIntegration.planUninstall({ ...runtime, files, installedPlan: setup, write: () => mutations++, rename: () => mutations++, remove: () => mutations++ });
+  hermesIntegration.planUninstall({ ...runtime, files: applied, installedPlan, write: () => mutations++, rename: () => mutations++, remove: () => mutations++ });
   assert.equal(mutations, 0);
 });

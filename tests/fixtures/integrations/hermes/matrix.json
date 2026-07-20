@@ -7,7 +7,10 @@
     { "name": "legacy", "yaml": "hooks:\n  pre_llm_call:\n    - command: \"/usr/bin/env node $HOME/.taskmem/adapters/hermes-first-turn.mjs\"\n      timeout: 10\n", "action": "replace-legacy-managed-yaml-hook" },
     { "name": "idempotence", "derive_from": "absent" },
     { "name": "verify", "derive_from": "absent", "status": "configured_pending_consent" },
-    { "name": "uninstall", "derive_from": "absent", "restores": "" }
+    { "name": "uninstall", "derive_from": "absent", "restores": "" },
+    { "name": "scalar-hooks", "yaml": "hooks: disabled\n", "error": "hooks must be a mapping" },
+    { "name": "scalar-pre-llm", "yaml": "hooks:\n  pre_llm_call: disabled\n", "error": "pre_llm_call must be a mapping" },
+    { "name": "drift", "derive_from": "absent", "status": "drifted" }
   ],
   "consent": [
     { "name": "non-tty-pending", "status": "configured_pending_consent" },

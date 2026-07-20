@@ -7,6 +7,7 @@
     { "name": "legacy", "settings": "{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bash \\\"$HOME/.taskmem/adapters/claude-session-start.sh\\\"\"}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"bash \\\"$HOME/.taskmem/adapters/claude-stop-check.sh\\\"\"}]}]}}", "action": "update-managed-json-entries" },
     { "name": "idempotence", "derive_from": "absent" },
     { "name": "verify", "derive_from": "absent", "status": "healthy" },
-    { "name": "uninstall", "derive_from": "absent", "restores": "{}" }
+    { "name": "uninstall", "derive_from": "absent", "restores": "{}" },
+    { "name": "drift", "derive_from": "absent", "status": "drifted" }
   ]
 }
