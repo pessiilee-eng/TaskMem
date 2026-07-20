@@ -71,6 +71,35 @@ test('Claude durable structural provenance restores unrelated bytes without snap
   assert.throws(() => claudeCodeIntegration.planUninstall({ ...runtime, files, installedPlan: locatorDrift }), /insertion provenance/);
 });
 
+function adoptedClaudeLifecycle() {
+  const initial = claudeCodeIntegration.planSetup({ ...runtime, files: { 'CLAUDE.md': '', 'settings.json': '{}' } });
+  const files = { 'CLAUDE.md': initial.targets[0].plan.after, 'settings.json': initial.targets[1].plan.after };
+  const adopted = claudeCodeIntegration.planSetup({ ...runtime, files });
+  return {
+    files,
+    installedPlan: { provider: adopted.provider, targets: adopted.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) },
+  };
+}
+
+test('Claude honest adopted lifecycle binds its distinct structural uninstall outcome', () => {
+  const lifecycle = adoptedClaudeLifecycle();
+  const plan = lifecycle.installedPlan.targets[1].plan;
+  assert.match(plan.uninstall_sha256, /^[a-f0-9]{64}$/);
+  assert.notEqual(plan.uninstall_sha256, plan.before_sha256);
+  assert.equal(claudeCodeIntegration.verify({ ...runtime, ...lifecycle }).status, 'healthy');
+  const uninstall = claudeCodeIntegration.planUninstall({ ...runtime, ...lifecycle });
+  assert.equal(uninstall.targets[1].plan.after_sha256, plan.uninstall_sha256);
+});
+
+test('Claude adopted lifecycle rejects a valid-looking non-equivalent undo', () => {
+  const lifecycle = adoptedClaudeLifecycle();
+  lifecycle.installedPlan.targets[1].plan.locator.entries[0].undo = {
+    kind: 'remove-inserted-fragment', offset: 0, fragment: '{',
+  };
+  assert.equal(claudeCodeIntegration.verify({ ...runtime, ...lifecycle }).status, 'drifted');
+  assert.throws(() => claudeCodeIntegration.planUninstall({ ...runtime, ...lifecycle }), /uninstall.*outcome/i);
+});
+
 test('Claude legacy handlers restore from allowlist IDs without handler snapshots', () => {
   const legacy = '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash \\"$HOME/.taskmem/adapters/claude-session-start.sh\\""}]}],"Stop":[{"hooks":[{"type":"command","command":"bash \\"$HOME/.taskmem/adapters/claude-stop-check.sh\\""}]}]}}';
   const setup = claudeCodeIntegration.planSetup({ ...runtime, files: { 'settings.json': legacy } });

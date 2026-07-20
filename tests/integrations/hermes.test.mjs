@@ -55,6 +55,35 @@ test('Hermes durable provenance reverses managed YAML without retaining user sca
   assert.deepEqual(hermesIntegration.planUninstall({ ...runtime, files, installedPlan }).targets.map(target => target.plan.after), [before['SOUL.md'], before['config.yaml']]);
 });
 
+function adoptedHermesLifecycle() {
+  const initial = hermesIntegration.planSetup({ ...runtime, files: { 'SOUL.md': '', 'config.yaml': '' } });
+  const files = { 'SOUL.md': initial.targets[0].plan.after, 'config.yaml': initial.targets[1].plan.after };
+  const adopted = hermesIntegration.planSetup({ ...runtime, files });
+  return {
+    files,
+    installedPlan: { provider: adopted.provider, targets: adopted.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) },
+  };
+}
+
+test('Hermes honest adopted lifecycle binds its distinct structural uninstall outcome', () => {
+  const lifecycle = adoptedHermesLifecycle();
+  const plan = lifecycle.installedPlan.targets[1].plan;
+  assert.match(plan.uninstall_sha256, /^[a-f0-9]{64}$/);
+  assert.notEqual(plan.uninstall_sha256, plan.before_sha256);
+  assert.equal(hermesIntegration.verify({ ...runtime, ...lifecycle }).status, 'configured_pending_consent');
+  const uninstall = hermesIntegration.planUninstall({ ...runtime, ...lifecycle });
+  assert.equal(uninstall.targets[1].plan.after_sha256, plan.uninstall_sha256);
+});
+
+test('Hermes adopted lifecycle rejects a valid-looking non-equivalent undo', () => {
+  const lifecycle = adoptedHermesLifecycle();
+  lifecycle.installedPlan.targets[1].plan.locator.undo = {
+    kind: 'remove-inserted-fragment', offset: 0, fragment: 'h',
+  };
+  assert.equal(hermesIntegration.verify({ ...runtime, ...lifecycle }).status, 'drifted');
+  assert.throws(() => hermesIntegration.planUninstall({ ...runtime, ...lifecycle }), /uninstall.*outcome/i);
+});
+
 const hermesProvenanceTampering = [
   ['locator kind', target => { target.plan.locator.kind = 'markdown-block'; }],
   ['locator event', target => { target.plan.locator.event = 'post_llm_call'; }],

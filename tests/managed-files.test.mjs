@@ -29,7 +29,7 @@ test('markdown planning preserves user text, newline style, and idempotently ado
   const first = planMarkdownBlock('User rule\n', block);
   assert.equal(first.action, 'append-managed-block');
   assert.match(first.after, /^User rule\n/);
-  assert.deepEqual(Object.keys(first).sort(), ['action', 'after', 'after_sha256', 'before_sha256', 'locator', 'managed_sha256']);
+  assert.deepEqual(Object.keys(first).sort(), ['action', 'after', 'after_sha256', 'before_sha256', 'locator', 'managed_sha256', 'uninstall_sha256']);
   const second = planMarkdownBlock(first.after, block);
   assert.equal(second.action, 'adopt-managed-block');
   assert.equal(second.after, first.after);
@@ -179,7 +179,8 @@ test('json plans verify and remove with canonical hashes while restoring unrelat
 test('durable plan projection excludes complete user before and after text', () => {
   const plan = planMarkdownBlock('private user text\n', block);
   const durable = durableManagedPlan(plan);
-  assert.deepEqual(Object.keys(durable).sort(), ['action', 'after_sha256', 'before_sha256', 'locator', 'managed_sha256']);
+  assert.deepEqual(Object.keys(durable).sort(), ['action', 'after_sha256', 'before_sha256', 'locator', 'managed_sha256', 'uninstall_sha256']);
+  assert.match(durable.uninstall_sha256, /^[a-f0-9]{64}$/);
   assert.equal(JSON.stringify(durable).includes('private user text'), false);
   assert.equal(JSON.stringify(durable).includes(plan.after), false);
 });

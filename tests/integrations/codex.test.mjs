@@ -110,6 +110,21 @@ test('Codex legacy uninstall reconstructs the allowlisted shape from its ID only
   assert.equal(codexIntegration.planUninstall({ ...runtime, files, installedPlan }).targets[0].plan.after, `${legacy}\n`);
 });
 
+test('Codex lifecycle rejects missing or tampered uninstall outcome provenance', () => {
+  const setup = codexIntegration.planSetup({ ...runtime, codexHome: '/home/dev/.codex', files: { 'AGENTS.md': '' } });
+  const installedPlan = { provider: setup.provider, targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  const lifecycle = { ...runtime, codexHome: '/home/dev/.codex', files: { 'AGENTS.md': setup.targets[0].plan.after } };
+  const missing = structuredClone(installedPlan);
+  delete missing.targets[0].plan.uninstall_sha256;
+  assert.throws(() => codexIntegration.verify({ ...lifecycle, installedPlan: missing }), /uninstall.*provenance/i);
+  assert.throws(() => codexIntegration.planUninstall({ ...lifecycle, installedPlan: missing }), /uninstall.*provenance/i);
+
+  const tampered = structuredClone(installedPlan);
+  tampered.targets[0].plan.uninstall_sha256 = '0'.repeat(64);
+  assert.equal(codexIntegration.verify({ ...lifecycle, installedPlan: tampered }).status, 'drifted');
+  assert.throws(() => codexIntegration.planUninstall({ ...lifecycle, installedPlan: tampered }), /uninstall.*outcome/i);
+});
+
 test('Codex on-disk fixture matrix covers every setup and lifecycle boundary', () => {
   const matrix = JSON.parse(readFileSync(new URL('../fixtures/integrations/codex/matrix.json', import.meta.url), 'utf8'));
   assert.deepEqual(matrix.cases.map(entry => entry.name), ['absent', 'adopt', 'preserve', 'refuse', 'legacy', 'idempotence', 'verify', 'uninstall', 'drift']);
