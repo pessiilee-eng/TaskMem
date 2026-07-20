@@ -138,6 +138,31 @@ test('Codex adopted lifecycle rejects coordinated locator and uninstall outcome 
   assert.throws(() => codexIntegration.planUninstall(lifecycle), /provenance|locator|action/i);
 });
 
+test('Codex lifecycle binds canonical target ownership and Markdown markers', () => {
+  const initial = codexIntegration.planSetup({ ...runtime, files: { 'AGENTS.md': 'User rule\n' } });
+  const files = { 'AGENTS.md': initial.targets[0].plan.after };
+  const adopted = codexIntegration.planSetup({ ...runtime, files });
+  const installedPlan = { provider: adopted.provider, targets: adopted.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  const target = installedPlan.targets[0];
+  const current = files['AGENTS.md']
+    .replace('<!-- taskmem-core-v3 -->', '<!-- alternate-taskmem -->')
+    .replace('<!-- /taskmem-core-v3 -->', '<!-- /alternate-taskmem -->');
+  const start = current.indexOf('<!-- alternate-taskmem -->');
+  const end = current.indexOf('<!-- /alternate-taskmem -->') + '<!-- /alternate-taskmem -->'.length;
+  target.owner = 'alternate-owner';
+  target.plan.locator.owner = 'alternate-owner';
+  target.plan.locator.open = '<!-- alternate-taskmem -->';
+  target.plan.locator.close = '<!-- /alternate-taskmem -->';
+  target.plan.locator.managed_sha256 = sha256Text(current.slice(start, end));
+  target.plan.managed_sha256 = target.plan.locator.managed_sha256;
+  target.plan.before_sha256 = sha256Text(current);
+  target.plan.after_sha256 = sha256Text(current);
+
+  const lifecycle = { ...runtime, files: { 'AGENTS.md': current }, installedPlan };
+  assert.equal(codexIntegration.verify(lifecycle).status, 'drifted');
+  assert.throws(() => codexIntegration.planUninstall(lifecycle), /owner|marker|provenance/i);
+});
+
 test('Codex on-disk fixture matrix covers every setup and lifecycle boundary', () => {
   const matrix = JSON.parse(readFileSync(new URL('../fixtures/integrations/codex/matrix.json', import.meta.url), 'utf8'));
   assert.deepEqual(matrix.cases.map(entry => entry.name), ['absent', 'adopt', 'preserve', 'refuse', 'legacy', 'idempotence', 'verify', 'uninstall', 'drift']);

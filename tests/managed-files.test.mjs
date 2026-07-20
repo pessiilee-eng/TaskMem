@@ -118,6 +118,19 @@ test('adopted nested JSON uses the same byte-preserving remover for its uninstal
   assert.equal(removal.after, expected);
 });
 
+test('nested JSON restore-empty undo is accepted only when canonical replay recreates the installed bytes', () => {
+  const owned = { type: 'command', command: 'node taskmem', timeout: 10 };
+  const locator = { path: ['hooks', 'SessionStart'], match: { matcher: '' }, nestedPath: ['hooks'] };
+  const empty = planJsonNestedArrayEntry('', locator, owned);
+  assert.equal(removeManagedRegion(empty.after, empty, safeTarget(empty.after)).after, '');
+
+  const user = planJsonNestedArrayEntry('{"user":true}', locator, owned);
+  const tampered = structuredClone(user);
+  tampered.locator.undo = { kind: 'restore-empty-document' };
+  tampered.uninstall_sha256 = sha256Text('');
+  assert.throws(() => removeManagedRegion(user.after, tampered, safeTarget(user.after)), /replay|undo/i);
+});
+
 test('json planning supports empty files and missing object paths but rejects duplicate keys and prototype paths', () => {
   const owned = { type: 'command', command: 'node taskmem', timeout: 10 };
   const locator = { path: ['hooks', 'SessionStart'], collection: 'array' };

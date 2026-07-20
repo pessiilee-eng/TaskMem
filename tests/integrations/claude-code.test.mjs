@@ -163,6 +163,30 @@ test('Claude appended child undo cannot target unrelated bytes and leave its man
   assert.throws(() => claudeCodeIntegration.planUninstall(lifecycle), /provenance|managed|undo/i);
 });
 
+test('Claude appended child undo cannot consume adjacent user hooks with its managed region', () => {
+  const seed = claudeCodeIntegration.planSetup({ ...runtime, files: { 'CLAUDE.md': '', 'settings.json': '{}' } });
+  const mixed = JSON.parse(seed.targets[1].plan.after);
+  delete mixed.hooks.Stop;
+  mixed.hooks.Other = { keep: true };
+  const setup = claudeCodeIntegration.planSetup({ ...runtime, files: { 'CLAUDE.md': '', 'settings.json': JSON.stringify(mixed) } });
+  const files = { 'CLAUDE.md': setup.targets[0].plan.after, 'settings.json': setup.targets[1].plan.after };
+  const installedPlan = { provider: setup.provider, targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  const settingsPlan = installedPlan.targets[1].plan;
+  const stop = settingsPlan.locator.entries[1];
+  const offset = files['settings.json'].indexOf(',"Other"');
+  const fragment = files['settings.json'].slice(offset, -2);
+  stop.locator.undo = { kind: 'remove-inserted-fragment', offset, fragment };
+  const forged = JSON.parse(files['settings.json']);
+  delete forged.hooks.Other;
+  delete forged.hooks.Stop;
+  forged.hooks.SessionStart[0].hooks = [];
+  settingsPlan.uninstall_sha256 = sha256Text(JSON.stringify(forged));
+
+  const lifecycle = { ...runtime, files, installedPlan };
+  assert.equal(claudeCodeIntegration.verify(lifecycle).status, 'drifted');
+  assert.throws(() => claudeCodeIntegration.planUninstall(lifecycle), /provenance|replay|undo/i);
+});
+
 test('Claude legacy handlers restore from allowlist IDs without handler snapshots', () => {
   const legacy = '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash \\"$HOME/.taskmem/adapters/claude-session-start.sh\\""}]}],"Stop":[{"hooks":[{"type":"command","command":"bash \\"$HOME/.taskmem/adapters/claude-stop-check.sh\\""}]}]}}';
   const setup = claudeCodeIntegration.planSetup({ ...runtime, files: { 'settings.json': legacy } });
