@@ -66,7 +66,7 @@ test('Claude durable structural provenance restores unrelated bytes without snap
   assert.equal(claudeCodeIntegration.planUninstall({ ...runtime, files, installedPlan }).targets[1].plan.after, beforeSettings);
 
   const locatorDrift = structuredClone(installedPlan);
-  locatorDrift.targets[1].plan.locator.entries[0].undo.offset += 1;
+  locatorDrift.targets[1].plan.locator.entries[0].locator.undo.offset += 1;
   assert.equal(claudeCodeIntegration.verify({ ...runtime, files, installedPlan: locatorDrift }).status, 'drifted');
   assert.throws(() => claudeCodeIntegration.planUninstall({ ...runtime, files, installedPlan: locatorDrift }), /insertion provenance/);
 });
@@ -93,18 +93,81 @@ test('Claude honest adopted lifecycle binds its distinct structural uninstall ou
 
 test('Claude adopted lifecycle rejects a valid-looking non-equivalent undo', () => {
   const lifecycle = adoptedClaudeLifecycle();
-  lifecycle.installedPlan.targets[1].plan.locator.entries[0].undo = {
+  lifecycle.installedPlan.targets[1].plan.locator.entries[0].locator.undo = {
     kind: 'remove-inserted-fragment', offset: 0, fragment: '{',
   };
   assert.equal(claudeCodeIntegration.verify({ ...runtime, ...lifecycle }).status, 'drifted');
-  assert.throws(() => claudeCodeIntegration.planUninstall({ ...runtime, ...lifecycle }), /uninstall.*outcome/i);
+  assert.throws(() => claudeCodeIntegration.planUninstall({ ...runtime, ...lifecycle }), /provenance|canonical|action/i);
+});
+
+test('Claude adopted lifecycle rejects coordinated child undo and uninstall outcome tampering', () => {
+  const initial = claudeCodeIntegration.planSetup({ ...runtime, files: { 'CLAUDE.md': '', 'settings.json': '{"unrelated":true}' } });
+  const files = { 'CLAUDE.md': initial.targets[0].plan.after, 'settings.json': initial.targets[1].plan.after };
+  const adopted = claudeCodeIntegration.planSetup({ ...runtime, files });
+  const installedPlan = { provider: adopted.provider, targets: adopted.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  const settingsPlan = installedPlan.targets[1].plan;
+  const startEntry = settingsPlan.locator.entries[0];
+  const startLocator = startEntry.locator || startEntry;
+  const fragment = '"unrelated":true,';
+  startLocator.undo = { kind: 'remove-inserted-fragment', offset: files['settings.json'].indexOf(fragment), fragment };
+  const forged = JSON.parse(files['settings.json']);
+  delete forged.unrelated;
+  forged.hooks.Stop[0].hooks = [];
+  settingsPlan.uninstall_sha256 = sha256Text(JSON.stringify(forged));
+
+  const lifecycle = { ...runtime, files, installedPlan };
+  assert.equal(claudeCodeIntegration.verify(lifecycle).status, 'drifted');
+  assert.throws(() => claudeCodeIntegration.planUninstall(lifecycle), /provenance|locator|action/i);
+});
+
+test('Claude mixed adopted and appended child lifecycle remains healthy and uninstallable', () => {
+  const seed = claudeCodeIntegration.planSetup({ ...runtime, files: { 'CLAUDE.md': '', 'settings.json': '{}' } });
+  const mixed = JSON.parse(seed.targets[1].plan.after);
+  delete mixed.hooks.Stop;
+  mixed.unrelated = true;
+  const before = JSON.stringify(mixed);
+  const setup = claudeCodeIntegration.planSetup({ ...runtime, files: { 'CLAUDE.md': '', 'settings.json': before } });
+  const settingsPlan = setup.targets[1].plan;
+  assert.equal(settingsPlan.action, 'update-managed-json-entries');
+  assert.deepEqual(settingsPlan.locator.entries.map(entry => entry.action), [
+    'adopt-managed-json-entry', 'append-managed-json-entry',
+  ]);
+
+  const files = { 'CLAUDE.md': setup.targets[0].plan.after, 'settings.json': settingsPlan.after };
+  const installedPlan = { provider: setup.provider, targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  assert.equal(claudeCodeIntegration.verify({ ...runtime, files, installedPlan }).status, 'healthy');
+  const after = claudeCodeIntegration.planUninstall({ ...runtime, files, installedPlan }).targets[1].plan.after;
+  assert.equal(JSON.parse(after).unrelated, true);
+  assert.doesNotMatch(after, /taskmem/i);
+});
+
+test('Claude appended child undo cannot target unrelated bytes and leave its managed region', () => {
+  const seed = claudeCodeIntegration.planSetup({ ...runtime, files: { 'CLAUDE.md': '', 'settings.json': '{}' } });
+  const mixed = JSON.parse(seed.targets[1].plan.after);
+  delete mixed.hooks.Stop;
+  mixed.unrelated = true;
+  const setup = claudeCodeIntegration.planSetup({ ...runtime, files: { 'CLAUDE.md': '', 'settings.json': JSON.stringify(mixed) } });
+  const files = { 'CLAUDE.md': setup.targets[0].plan.after, 'settings.json': setup.targets[1].plan.after };
+  const installedPlan = { provider: setup.provider, targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  const settingsPlan = installedPlan.targets[1].plan;
+  const stop = settingsPlan.locator.entries[1];
+  const fragment = ',"unrelated":true';
+  stop.locator.undo = { kind: 'remove-inserted-fragment', offset: files['settings.json'].indexOf(fragment), fragment };
+  const forged = JSON.parse(files['settings.json']);
+  delete forged.unrelated;
+  forged.hooks.SessionStart[0].hooks = [];
+  settingsPlan.uninstall_sha256 = sha256Text(JSON.stringify(forged));
+
+  const lifecycle = { ...runtime, files, installedPlan };
+  assert.equal(claudeCodeIntegration.verify(lifecycle).status, 'drifted');
+  assert.throws(() => claudeCodeIntegration.planUninstall(lifecycle), /provenance|managed|undo/i);
 });
 
 test('Claude legacy handlers restore from allowlist IDs without handler snapshots', () => {
   const legacy = '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash \\"$HOME/.taskmem/adapters/claude-session-start.sh\\""}]}],"Stop":[{"hooks":[{"type":"command","command":"bash \\"$HOME/.taskmem/adapters/claude-stop-check.sh\\""}]}]}}';
   const setup = claudeCodeIntegration.planSetup({ ...runtime, files: { 'settings.json': legacy } });
   const installedPlan = { provider: setup.provider, targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
-  assert.deepEqual(installedPlan.targets[1].plan.locator.entries.map(entry => entry.undo.legacy_id), [
+  assert.deepEqual(installedPlan.targets[1].plan.locator.entries.map(entry => entry.locator.undo.legacy_id), [
     'claude-session-start-no-timeout-v1', 'claude-stop-no-timeout-v1',
   ]);
   assert.equal(JSON.stringify(installedPlan).includes('claude-session-start.sh'), false);

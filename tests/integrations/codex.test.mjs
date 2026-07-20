@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { codexIntegration } from '../../lib/integrations/codex.mjs';
 import { detectIntegrations, integrationDrivers } from '../../lib/integrations/index.mjs';
-import { durableManagedPlan } from '../../lib/managed-files.mjs';
+import { durableManagedPlan, sha256Text } from '../../lib/managed-files.mjs';
 import { legacyPolicyBlock } from '../../lib/integrations/policy.mjs';
 
 const runtime = {
@@ -95,7 +95,7 @@ test('Codex durable provenance redacts user text and uninstalls adopted content'
   const locatorDrift = structuredClone(installedPlan);
   locatorDrift.targets[0].plan.locator.managed_sha256 = '0'.repeat(64);
   assert.equal(codexIntegration.verify({ ...lifecycle, installedPlan: locatorDrift }).status, 'drifted');
-  assert.throws(() => codexIntegration.planUninstall({ ...lifecycle, installedPlan: locatorDrift }), /managed hash/);
+  assert.throws(() => codexIntegration.planUninstall({ ...lifecycle, installedPlan: locatorDrift }), /managed hash|locator provenance/);
 });
 
 test('Codex legacy uninstall reconstructs the allowlisted shape from its ID only', () => {
@@ -122,7 +122,20 @@ test('Codex lifecycle rejects missing or tampered uninstall outcome provenance',
   const tampered = structuredClone(installedPlan);
   tampered.targets[0].plan.uninstall_sha256 = '0'.repeat(64);
   assert.equal(codexIntegration.verify({ ...lifecycle, installedPlan: tampered }).status, 'drifted');
-  assert.throws(() => codexIntegration.planUninstall({ ...lifecycle, installedPlan: tampered }), /uninstall.*outcome/i);
+  assert.throws(() => codexIntegration.planUninstall({ ...lifecycle, installedPlan: tampered }), /uninstall.*outcome|action phase/i);
+});
+
+test('Codex adopted lifecycle rejects coordinated locator and uninstall outcome tampering', () => {
+  const initial = codexIntegration.planSetup({ ...runtime, files: { 'AGENTS.md': 'User rule\n' } });
+  const files = { 'AGENTS.md': initial.targets[0].plan.after };
+  const adopted = codexIntegration.planSetup({ ...runtime, files });
+  const installedPlan = { provider: adopted.provider, targets: adopted.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  installedPlan.targets[0].plan.locator.insertion = { prefix: 'User rule\n\n', suffix: '\n' };
+  installedPlan.targets[0].plan.uninstall_sha256 = sha256Text('');
+
+  const lifecycle = { ...runtime, files, installedPlan };
+  assert.equal(codexIntegration.verify(lifecycle).status, 'drifted');
+  assert.throws(() => codexIntegration.planUninstall(lifecycle), /provenance|locator|action/i);
 });
 
 test('Codex on-disk fixture matrix covers every setup and lifecycle boundary', () => {

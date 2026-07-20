@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { AGENT_MODES, CONTROLLERS, renderAgentPolicy, SEMANTIC_CLAUSE_IDS } from '../lib/core.mjs';
+import { policyBlock } from '../lib/integrations/policy.mjs';
 
 test('canonical policy renderer carries every immutable TaskMem semantic clause', () => {
   assert.deepEqual(SEMANTIC_CLAUSE_IDS, [
@@ -67,6 +68,23 @@ test('provider renderings preserve semantic parity while changing only runtime v
     .replaceAll(/\b(codex|claude_code|hermes)\b/g, '<provider>');
   assert.equal(normalize(rendered[0].content), normalize(rendered[1].content));
   assert.equal(normalize(rendered[0].content), normalize(rendered[2].content));
+});
+
+test('provider policy shell-quotes launcher and adapter path tokens containing spaces', () => {
+  const policy = policyBlock({
+    launcher: '/home/dev/bin dir/taskmem',
+    taskmemHome: '/home/dev/taskmem home',
+    projectParent: '/home/dev/projects',
+  }, { adapter: 'codex.mjs', provider: 'codex', recommendedController: 'codex' });
+  assert.match(policy.content, /Invoke '\/home\/dev\/bin dir\/taskmem' with/);
+  assert.match(policy.content, /\/usr\/bin\/env node '\/home\/dev\/taskmem home\/adapters\/codex\.mjs' resume/);
+  const apostrophe = policyBlock({
+    launcher: "/home/dev/bin's/taskmem",
+    taskmemHome: "/home/dev/taskmem's home",
+    projectParent: '/home/dev/projects',
+  }, { adapter: 'codex.mjs', provider: 'codex', recommendedController: 'codex' });
+  assert.ok(apostrophe.content.includes("Invoke '/home/dev/bin'\"'\"'s/taskmem' with"));
+  assert.ok(apostrophe.content.includes("/usr/bin/env node '/home/dev/taskmem'\"'\"'s home/adapters/codex.mjs' resume"));
 });
 
 test('known installed policy blocks have exact digest and semantic-superset metadata', () => {

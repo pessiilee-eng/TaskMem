@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { hermesIntegration } from '../../lib/integrations/hermes.mjs';
-import { durableManagedPlan } from '../../lib/managed-files.mjs';
+import { durableManagedPlan, sha256Text } from '../../lib/managed-files.mjs';
 
 const runtime = { launcher: '/home/dev/.local/bin/taskmem', taskmemHome: '/home/dev/.taskmem', projectParent: '/home/dev/projects', hermesHome: '/home/dev/.hermes' };
 
@@ -81,7 +81,21 @@ test('Hermes adopted lifecycle rejects a valid-looking non-equivalent undo', () 
     kind: 'remove-inserted-fragment', offset: 0, fragment: 'h',
   };
   assert.equal(hermesIntegration.verify({ ...runtime, ...lifecycle }).status, 'drifted');
-  assert.throws(() => hermesIntegration.planUninstall({ ...runtime, ...lifecycle }), /uninstall.*outcome/i);
+  assert.throws(() => hermesIntegration.planUninstall({ ...runtime, ...lifecycle }), /provenance|canonical|action/i);
+});
+
+test('Hermes adopted lifecycle rejects coordinated undo and uninstall outcome tampering', () => {
+  const initial = hermesIntegration.planSetup({ ...runtime, files: { 'SOUL.md': '', 'config.yaml': 'model: local\n' } });
+  const files = { 'SOUL.md': initial.targets[0].plan.after, 'config.yaml': initial.targets[1].plan.after };
+  const adopted = hermesIntegration.planSetup({ ...runtime, files });
+  const installedPlan = { provider: adopted.provider, targets: adopted.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  const yamlPlan = installedPlan.targets[1].plan;
+  yamlPlan.locator.undo = { kind: 'remove-inserted-fragment', offset: 0, fragment: 'model: local\n' };
+  yamlPlan.uninstall_sha256 = sha256Text(files['config.yaml'].slice('model: local\n'.length));
+
+  const lifecycle = { ...runtime, files, installedPlan };
+  assert.equal(hermesIntegration.verify(lifecycle).status, 'drifted');
+  assert.throws(() => hermesIntegration.planUninstall(lifecycle), /provenance|locator|action/i);
 });
 
 const hermesProvenanceTampering = [
