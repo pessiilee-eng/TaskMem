@@ -11,6 +11,7 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -110,7 +111,7 @@ function fixture() {
     root,
     taskmemHome,
     staged,
-    plan: { kind: 'taskmem.setup-transaction', version: 1, taskmem_home: taskmemHome, operations },
+    plan: { kind: 'taskmem.setup-transaction', version: 1, user_root: root, taskmem_home: taskmemHome, operations },
     controlled: [taskmemHome, launcher, codex, claude, hermes],
   };
 }
@@ -139,6 +140,23 @@ function controlPaths(taskmemHome) {
     lock: `${taskmemHome}.setup.lock`,
     journal: `${taskmemHome}.setup-journal.json`,
   };
+}
+
+function persistJournal(path, journal) {
+  writeFileSync(path, `${JSON.stringify(journal, null, 2)}\n`, { mode: 0o600 });
+  chmodSync(path, 0o600);
+}
+
+function crashTransaction(fx, crashAt = 'after-hermes') {
+  const planPath = join(fx.root, `plan-${crashAt}.json`);
+  const childPath = join(fx.root, `crash-${crashAt}.mjs`);
+  const moduleUrl = pathToFileURL(join(dirname(dirname(fileURLToPath(import.meta.url))), 'lib', 'setup-transaction.mjs')).href;
+  writeFileSync(planPath, JSON.stringify(fx.plan));
+  writeFileSync(childPath, `import { readFileSync } from 'node:fs';\nimport { applyTransaction } from ${JSON.stringify(moduleUrl)};\nconst plan = JSON.parse(readFileSync(process.argv[2], 'utf8'));\ntry { applyTransaction(plan, { crashAt: ${JSON.stringify(crashAt)} }); } catch (error) { if (!/simulated process death/i.test(error.message)) throw error; }\n`);
+  const child = spawnSync(process.execPath, [childPath, planPath], { encoding: 'utf8' });
+  assert.equal(child.status, 0, child.stderr || child.stdout);
+  const controls = controlPaths(fx.taskmemHome);
+  return { controls, journal: JSON.parse(readFileSync(controls.journal, 'utf8')) };
 }
 
 test('transaction verifies every precondition before the first target write', () => {
@@ -386,6 +404,226 @@ test('failure after rollback cleanup leaves an exactly restored transaction with
     assert.throws(
       () => applyTransaction(fx.plan, { failpoint: 'after-manifest', rollbackFailpoint: 'after-rollback-cleanup' }),
       /Injected rollback failure/,
+    );
+    assert.deepEqual(snapshot(fx.controlled), before);
+    const controls = controlPaths(fx.taskmemHome);
+    assert.equal(existsSync(controls.journal), false);
+    assert.equal(existsSync(controls.lock), false);
+    assert.deepEqual(readdirSync(fx.root).filter(name => name.includes('setup-backups')), []);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+for (const [label, damage] of [
+  ['missing', path => rmSync(path, { force: true })],
+  ['corrupt', path => writeMode(path, 'corrupt snapshot\n', 0o644)],
+  ['wrong-type', path => { rmSync(path, { force: true }); mkdirSync(path, { mode: 0o700 }); }],
+  ['wrong-mode', path => chmodSync(path, 0o600)],
+  ['symlink', (path, fx) => {
+    const outside = join(fx.root, 'outside-snapshot');
+    writeMode(outside, '{"outside":true}\n', 0o644);
+    rmSync(path, { force: true });
+    symlinkSync(outside, path);
+  }],
+]) {
+  test(`recovery refuses a ${label} snapshot before changing any target`, () => {
+    const fx = fixture();
+    try {
+      const { controls, journal } = crashTransaction(fx);
+      const manifest = journal.operations.find(operation => operation.id === 'manifest');
+      const artifact = join(journal.backup_root, manifest.snapshot_locator);
+      damage(artifact, fx);
+      const beforeRecovery = snapshot(fx.controlled);
+      const errorCount = journal.errors.length;
+
+      assert.throws(
+        () => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }),
+        /snapshot|recovery/i,
+      );
+      assert.deepEqual(snapshot(fx.controlled), beforeRecovery);
+      assert.equal(existsSync(controls.journal), true);
+      assert.equal(existsSync(journal.backup_root), true);
+      const refused = JSON.parse(readFileSync(controls.journal, 'utf8'));
+      assert.equal(refused.errors.length > errorCount, true);
+    } finally {
+      rmSync(fx.root, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const [label, mutate] of [
+  ['operation path', (journal, fx) => { journal.operations.find(operation => operation.id === 'codex').path = join(fx.root, 'codex', 'other.md'); }],
+  ['operation ID', journal => { journal.operations.find(operation => operation.id === 'codex').id = 'codex:other'; }],
+  ['phase', journal => { journal.phase = 'committing'; }],
+  ['operation ordering', journal => { [journal.operations[2], journal.operations[3]] = [journal.operations[3], journal.operations[2]]; }],
+  ['canonical manifest role', (journal, fx) => { journal.operations.find(operation => operation.id === 'manifest').path = join(fx.taskmemHome, 'other.json'); }],
+  ['binding digest', journal => { journal.binding_sha256 = `${journal.binding_sha256.slice(0, -1)}${journal.binding_sha256.endsWith('0') ? '1' : '0'}`; }],
+  ['duplicate target', journal => { journal.operations.find(operation => operation.id === 'claude_code').path = journal.operations.find(operation => operation.id === 'codex').path; }],
+  ['duplicate ID', journal => { journal.operations.find(operation => operation.id === 'claude_code').id = 'codex'; }],
+]) {
+  test(`journal binding rejects a single-field ${label} change before target mutation`, () => {
+    const fx = fixture();
+    try {
+      const { controls, journal } = crashTransaction(fx);
+      assert.match(journal.binding_sha256, /^[a-f0-9]{64}$/);
+      mutate(journal, fx);
+      persistJournal(controls.journal, journal);
+      const beforeRecovery = snapshot(fx.controlled);
+
+      assert.throws(
+        () => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }),
+        /binding|journal.*invalid|operation.*invalid/i,
+      );
+      assert.deepEqual(snapshot(fx.controlled), beforeRecovery);
+      assert.equal(existsSync(controls.journal), true);
+      assert.equal(existsSync(journal.backup_root), true);
+    } finally {
+      rmSync(fx.root, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const [label, mutate, expected] of [
+  ['unknown operation state', journal => { journal.operations[2].state = 'mystery'; }, /operation.*state/i],
+  ['impossible operation order', journal => { journal.operations[0].state = 'pending'; }, /state.*order|operation.*order/i],
+  ['missing snapshot pairing', journal => { journal.operations.at(-1).snapshot_locator = null; }, /snapshot.*pair/i],
+  ['duplicate snapshot locator', journal => { journal.operations.at(-1).snapshot_locator = journal.operations.at(-2).snapshot_locator; }, /snapshot.*pair|snapshot.*unique|duplicate.*snapshot/i],
+]) {
+  test(`recovery rejects ${label} without deleting evidence`, () => {
+    const fx = fixture();
+    try {
+      const { controls, journal } = crashTransaction(fx);
+      mutate(journal);
+      persistJournal(controls.journal, journal);
+      const beforeRecovery = snapshot(fx.controlled);
+      assert.throws(() => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }), expected);
+      assert.deepEqual(snapshot(fx.controlled), beforeRecovery);
+      assert.equal(existsSync(controls.journal), true);
+      assert.equal(existsSync(journal.backup_root), true);
+    } finally {
+      rmSync(fx.root, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const [label, mutate, expected] of [
+  ['missing backup root', journal => rmSync(journal.backup_root, { recursive: true, force: true }), /snapshot root.*missing|backup root.*missing/i],
+  ['wrong-mode backup root', journal => chmodSync(journal.backup_root, 0o755), /snapshot root.*unsafe|backup root.*unsafe/i],
+  ['unexpected backup entry', journal => writeMode(join(journal.backup_root, 'unexpected'), 'orphan\n'), /snapshot.*entries|unexpected.*snapshot/i],
+]) {
+  test(`recovery rejects a ${label} before target mutation`, () => {
+    const fx = fixture();
+    try {
+      const { controls, journal } = crashTransaction(fx);
+      mutate(journal);
+      const beforeRecovery = snapshot(fx.controlled);
+      assert.throws(() => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }), expected);
+      assert.deepEqual(snapshot(fx.controlled), beforeRecovery);
+      assert.equal(existsSync(controls.journal), true);
+    } finally {
+      rmSync(fx.root, { recursive: true, force: true });
+    }
+  });
+}
+
+test('plan validation rejects duplicate operation targets before creating transaction evidence', () => {
+  const fx = fixture();
+  try {
+    fx.plan.operations.find(operation => operation.id === 'claude_code').target = fx.plan.operations.find(operation => operation.id === 'codex').target;
+    const before = snapshot(fx.controlled);
+    assert.throws(() => applyTransaction(fx.plan), /duplicate.*target|target.*unique/i);
+    assert.deepEqual(snapshot(fx.controlled), before);
+    assert.equal(existsSync(controlPaths(fx.taskmemHome).journal), false);
+    assert.deepEqual(readdirSync(fx.root).filter(name => name.includes('setup-backups')), []);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('a valid partially rolled-back journal resumes without false success or evidence deletion', () => {
+  const fx = fixture();
+  const before = snapshot(fx.controlled);
+  try {
+    const { controls, journal } = crashTransaction(fx);
+    assert.throws(
+      () => recoverInterruptedTransaction(
+        { taskmemHome: fx.taskmemHome },
+        { rollbackFailpoint: 'after-rollback-hermes' },
+      ),
+      /rollback.*failed|Injected rollback failure/i,
+    );
+    const partial = JSON.parse(readFileSync(controls.journal, 'utf8'));
+    assert.equal(partial.operations.find(operation => operation.id === 'hermes').state, 'rolled_back');
+    assert.equal(existsSync(partial.backup_root), true);
+
+    const recovered = recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome });
+    assert.equal(recovered.action, 'rolled-back-interrupted-transaction');
+    assert.deepEqual(snapshot(fx.controlled), before);
+    assert.equal(existsSync(controls.journal), false);
+    assert.equal(existsSync(journal.backup_root), false);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+for (const [boundary, expectedPublishState, targetExists] of [
+  ['after-temp-codex', 'temp_ready', true],
+  ['after-remove-codex', 'target_removed', false],
+]) {
+  test(`recovery owns and cleans the canonical publish artifact at ${boundary}`, () => {
+    const fx = fixture();
+    const before = snapshot(fx.controlled);
+    try {
+      const { controls, journal } = crashTransaction(fx, boundary);
+      const entry = journal.operations.find(operation => operation.id === 'codex');
+      assert.equal(entry.state, 'started');
+      assert.equal(entry.publish_state, expectedPublishState);
+      assert.match(entry.publish_locator, /^[A-Za-z0-9._-]+$/);
+      const artifact = join(dirname(entry.path), entry.publish_locator);
+      assert.equal(existsSync(artifact), true);
+      assert.equal(existsSync(entry.path), targetExists);
+      assert.equal(JSON.stringify(journal).includes('new codex managed block'), false);
+
+      const recovered = recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome });
+      assert.equal(recovered.action, 'rolled-back-interrupted-transaction');
+      assert.deepEqual(snapshot(fx.controlled), before);
+      assert.equal(existsSync(artifact), false);
+      assert.equal(existsSync(controls.journal), false);
+    } finally {
+      rmSync(fx.root, { recursive: true, force: true });
+    }
+  });
+}
+
+test('recovery refuses a mismatched publish artifact and preserves all evidence', () => {
+  const fx = fixture();
+  try {
+    const { controls, journal } = crashTransaction(fx, 'after-temp-codex');
+    const entry = journal.operations.find(operation => operation.id === 'codex');
+    const artifact = join(dirname(entry.path), entry.publish_locator);
+    writeMode(artifact, 'tampered publish artifact\n', entry.mode);
+    const beforeRecovery = snapshot(fx.controlled);
+    const errorCount = journal.errors.length;
+
+    assert.throws(() => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }), /publish artifact|publish.*mismatch/i);
+    assert.deepEqual(snapshot(fx.controlled), beforeRecovery);
+    assert.equal(existsSync(artifact), true);
+    assert.equal(existsSync(controls.journal), true);
+    assert.equal(existsSync(journal.backup_root), true);
+    assert.equal(JSON.parse(readFileSync(controls.journal, 'utf8')).errors.length > errorCount, true);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('snapshot construction failure removes partial full-content evidence without changing targets', () => {
+  const fx = fixture();
+  const before = snapshot(fx.controlled);
+  try {
+    assert.throws(
+      () => applyTransaction(fx.plan, { snapshotFailpoint: 'after-snapshot-codex' }),
+      /Injected snapshot failure/i,
     );
     assert.deepEqual(snapshot(fx.controlled), before);
     const controls = controlPaths(fx.taskmemHome);
