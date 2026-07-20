@@ -15,12 +15,14 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { applyTransaction, recoverInterruptedTransaction } from '../lib/setup-transaction.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
+const require = createRequire(import.meta.url);
 
 function treeDigest(root) {
   const records = [];
@@ -140,6 +142,22 @@ function controlPaths(taskmemHome) {
     lock: `${taskmemHome}.setup.lock`,
     journal: `${taskmemHome}.setup-journal.json`,
   };
+}
+
+function containsPath(parent, child) {
+  const rel = relative(parent, child);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+function expectedPublishArtifacts(journal) {
+  return journal.operations.map(operation => {
+    const enclosing = journal.operations
+      .map(candidate => candidate.path)
+      .filter(path => containsPath(path, operation.path));
+    const outermost = enclosing.find(path => enclosing.every(candidate => containsPath(path, candidate)));
+    assert.equal(typeof outermost, 'string');
+    return join(dirname(outermost), operation.publish_locator);
+  });
 }
 
 function persistJournal(path, journal) {
@@ -641,6 +659,145 @@ for (const [boundary, expectedPublishState, targetExists] of [
     }
   });
 }
+
+test('recovery accepts a complete manifest artifact at the temp-ready journal boundary', () => {
+  const fx = fixture();
+  const before = snapshot(fx.controlled);
+  try {
+    const { controls, journal } = crashTransaction(fx, 'after-temp-manifest');
+    const manifest = journal.operations.find(operation => operation.id === 'manifest');
+    assert.equal(manifest.publish_state, 'temp_ready');
+
+    const recovered = recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome });
+    assert.equal(recovered.action, 'rolled-back-interrupted-transaction');
+    assert.deepEqual(snapshot(fx.controlled), before);
+    assert.equal(existsSync(controls.journal), false);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('recovery promotes the atomic manifest temp-ready successor without false runtime drift', () => {
+  const fx = fixture();
+  const before = snapshot(fx.controlled);
+  try {
+    const { controls, journal } = crashTransaction(fx, 'after-journal-temp-publish-temp-ready-manifest');
+    const journalTemp = `${controls.journal}.tmp-${journal.transaction_id}`;
+    const primary = JSON.parse(readFileSync(controls.journal, 'utf8'));
+    const successor = JSON.parse(readFileSync(journalTemp, 'utf8'));
+    assert.equal(primary.operations.find(operation => operation.id === 'manifest').publish_state, 'preparing_temp');
+    assert.equal(successor.operations.find(operation => operation.id === 'manifest').publish_state, 'temp_ready');
+
+    const recovered = recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome });
+    assert.equal(recovered.action, 'rolled-back-interrupted-transaction');
+    assert.deepEqual(snapshot(fx.controlled), before);
+    assert.equal(existsSync(journalTemp), false);
+    assert.equal(existsSync(controls.journal), false);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('recovery accepts a complete manifest artifact before the temp-ready journal write', () => {
+  const fx = fixture();
+  const before = snapshot(fx.controlled);
+  try {
+    const { controls, journal } = crashTransaction(fx, 'after-publish-artifact-manifest');
+    const manifest = journal.operations.find(operation => operation.id === 'manifest');
+    assert.equal(manifest.publish_state, 'preparing_temp');
+
+    const recovered = recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome });
+    assert.equal(recovered.action, 'rolled-back-interrupted-transaction');
+    assert.deepEqual(snapshot(fx.controlled), before);
+    assert.equal(existsSync(controls.journal), false);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('publish artifact topology is canonical, unique, inside user_root, and outside every target', () => {
+  const fx = fixture();
+  try {
+    const { journal } = crashTransaction(fx, 'after-temp-manifest');
+    const artifacts = expectedPublishArtifacts(journal);
+    assert.equal(new Set(artifacts).size, artifacts.length);
+    for (const artifact of artifacts) {
+      assert.equal(resolve(artifact), artifact);
+      assert.equal(containsPath(journal.user_root, artifact), true);
+      assert.equal(journal.operations.every(operation => !containsPath(operation.path, artifact)), true);
+    }
+    const manifestIndex = journal.operations.findIndex(operation => operation.id === 'manifest');
+    assert.equal(existsSync(artifacts[manifestIndex]), true);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('normal apply fails closed without removing a pre-existing publish artifact', () => {
+  const fx = fixture();
+  const crypto = require('node:crypto');
+  const originalRandomBytes = crypto.randomBytes;
+  const fixedRandom = Buffer.from('010203040506', 'hex');
+  crypto.randomBytes = () => fixedRandom;
+  syncBuiltinESMExports();
+  try {
+    const transactionId = `${process.pid}-${fixedRandom.toString('hex')}`;
+    const journalShape = {
+      user_root: fx.root,
+      operations: fx.plan.operations.map((operation, index) => ({
+        path: operation.target,
+        publish_locator: `.taskmem-setup-publish-${transactionId}-${index}`,
+      })),
+    };
+    const manifestIndex = fx.plan.operations.findIndex(operation => operation.id === 'manifest');
+    const artifact = expectedPublishArtifacts(journalShape)[manifestIndex];
+    const sentinel = 'pre-existing artifact sentinel\n';
+    writeMode(artifact, sentinel, 0o600);
+    const before = snapshot(fx.controlled);
+    assert.throws(() => applyTransaction(fx.plan), /publish artifact.*already exists/i);
+    assert.equal(readFileSync(artifact, 'utf8'), sentinel);
+    assert.equal(statSync(artifact).mode & 0o777, 0o600);
+    assert.deepEqual(snapshot(fx.controlled), before);
+    const controls = controlPaths(fx.taskmemHome);
+    assert.equal(existsSync(controls.journal), false);
+    assert.equal(existsSync(controls.lock), false);
+  } finally {
+    crypto.randomBytes = originalRandomBytes;
+    syncBuiltinESMExports();
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('recovery rejects artifact topology that overlaps an operation target before mutation', () => {
+  const fx = fixture();
+  try {
+    const { controls, journal } = crashTransaction(fx, 'before-runtime');
+    const manifestIndex = journal.operations.findIndex(operation => operation.id === 'manifest');
+    const collision = expectedPublishArtifacts(journal)[manifestIndex];
+    const codex = journal.operations.find(operation => operation.id === 'codex');
+    rmSync(join(journal.backup_root, codex.snapshot_locator), { recursive: true, force: true });
+    codex.path = collision;
+    codex.before = descriptor(collision);
+    codex.target_state = descriptor(collision);
+    codex.snapshot_locator = null;
+    codex.snapshot_state = 'absent';
+    rebindJournal(journal);
+    persistJournal(controls.journal, journal);
+    const targetsBefore = snapshot(fx.controlled);
+    const backupBefore = snapshot([journal.backup_root]);
+    const primaryBytes = readFileSync(controls.journal);
+
+    assert.throws(
+      () => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }),
+      /publish artifact topology|artifact path.*unsafe|outside.*target/i,
+    );
+    assert.deepEqual(snapshot(fx.controlled), targetsBefore);
+    assert.deepEqual(snapshot([journal.backup_root]), backupBefore);
+    assert.deepEqual(readFileSync(controls.journal), primaryBytes);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
 
 test('recovery refuses a mismatched publish artifact and preserves all evidence', () => {
   const fx = fixture();
