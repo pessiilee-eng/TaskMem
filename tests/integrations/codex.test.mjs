@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { codexIntegration } from '../../lib/integrations/codex.mjs';
-import { integrationDrivers } from '../../lib/integrations/index.mjs';
+import { detectIntegrations, integrationDrivers } from '../../lib/integrations/index.mjs';
 
 const runtime = {
   launcher: '/home/dev/.local/bin/taskmem',
@@ -11,8 +11,10 @@ const runtime = {
 };
 
 test('registry exposes deterministic pure integration drivers', () => {
-  assert.equal(integrationDrivers.some(driver => driver.id === 'codex'), true);
+  assert.deepEqual(integrationDrivers.map(driver => driver.id), ['codex', 'claude_code', 'hermes']);
   for (const method of ['detect', 'planSetup', 'verify', 'planUninstall']) assert.equal(typeof codexIntegration[method], 'function');
+  assert.deepEqual(detectIntegrations({ agents: 'codex,hermes' }).map(driver => driver.id), ['codex', 'hermes']);
+  assert.throws(() => detectIntegrations({}), /No supported Agent integrations/);
 });
 
 test('Codex plans one managed policy block without writing provider state', () => {
