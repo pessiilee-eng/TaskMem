@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   planJsonEntry,
+  planJsonNestedArrayEntry,
   planMarkdownBlock,
   durableManagedPlan,
   removeManagedRegion,
@@ -73,6 +74,19 @@ test('exact existing JSON array and object entries adopt with canonical managed 
   const objectPlan = planJsonEntry('{"taskmem":{"timeout":10,"command":"node taskmem","type":"command"}}', { path: ['taskmem'] }, owned);
   assert.equal(objectPlan.action, 'adopt-managed-json-entry');
   assert.equal(verifyManagedRegion(objectPlan.after, objectPlan, safeTarget(objectPlan.after)).verified, true);
+});
+
+test('nested JSON planning owns only the exact handler within one matcher group', () => {
+  const owned = { type: 'command', command: 'node taskmem', timeout: 10 };
+  const locator = { path: ['hooks', 'SessionStart'], match: { matcher: '' }, nestedPath: ['hooks'] };
+  const before = '{"hooks":{"SessionStart":[{"matcher":"startup","hooks":[{"command":"keep-startup"}]},{"matcher":"","hooks":[{"command":"keep"}]}]}}';
+  const plan = planJsonNestedArrayEntry(before, locator, owned);
+  const after = JSON.parse(plan.after);
+  assert.deepEqual(after.hooks.SessionStart[0], { matcher: 'startup', hooks: [{ command: 'keep-startup' }] });
+  assert.deepEqual(after.hooks.SessionStart[1].hooks, [{ command: 'keep' }, owned]);
+  assert.equal(verifyManagedRegion(plan.after, plan, safeTarget(plan.after)).verified, true);
+  assert.deepEqual(JSON.parse(removeManagedRegion(plan.after, plan, safeTarget(plan.after)).after).hooks.SessionStart[1].hooks, [{ command: 'keep' }]);
+  assert.throws(() => planJsonNestedArrayEntry('{"hooks":{"SessionStart":[{"matcher":"","hooks":[]},{"matcher":"","hooks":[]}]}}', locator, owned), /ambiguous/);
 });
 
 test('json planning supports empty files and missing object paths but rejects duplicate keys and prototype paths', () => {
