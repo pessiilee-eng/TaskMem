@@ -55,6 +55,36 @@ test('Hermes durable provenance reverses managed YAML without retaining user sca
   assert.deepEqual(hermesIntegration.planUninstall({ ...runtime, files, installedPlan }).targets.map(target => target.plan.after), [before['SOUL.md'], before['config.yaml']]);
 });
 
+const hermesProvenanceTampering = [
+  ['locator kind', target => { target.plan.locator.kind = 'markdown-block'; }],
+  ['locator event', target => { target.plan.locator.event = 'post_llm_call'; }],
+  ['locator managed digest', target => { target.plan.locator.managed_sha256 = '0'.repeat(64); }],
+  ['top-level managed digest', target => { target.plan.managed_sha256 = '0'.repeat(64); }],
+];
+
+function tamperedHermesLifecycle(tamper) {
+  const setup = hermesIntegration.planSetup({ ...runtime, files: { 'SOUL.md': '', 'config.yaml': '' } });
+  const installedPlan = { provider: setup.provider, targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  const yamlTarget = installedPlan.targets.find(target => target.kind === 'yaml-hook');
+  tamper(yamlTarget);
+  return {
+    files: { 'SOUL.md': setup.targets[0].plan.after, 'config.yaml': setup.targets[1].plan.after },
+    installedPlan,
+  };
+}
+
+for (const [name, tamper] of hermesProvenanceTampering) {
+  test(`Hermes verify rejects ${name} tampering`, () => {
+    const lifecycle = tamperedHermesLifecycle(tamper);
+    assert.equal(hermesIntegration.verify({ ...runtime, ...lifecycle }).status, 'drifted');
+  });
+
+  test(`Hermes uninstall rejects ${name} tampering`, () => {
+    const lifecycle = tamperedHermesLifecycle(tamper);
+    assert.throws(() => hermesIntegration.planUninstall({ ...runtime, ...lifecycle }), /provenance/i);
+  });
+}
+
 test('Hermes legacy YAML restores from an allowlist ID without a command snapshot', () => {
   const legacy = 'hooks:\n  pre_llm_call:\n    - command: "/usr/bin/env node $HOME/.taskmem/adapters/hermes-first-turn.mjs"\n      timeout: 10\n';
   const setup = hermesIntegration.planSetup({ ...runtime, files: { 'config.yaml': legacy } });
