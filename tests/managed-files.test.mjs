@@ -106,6 +106,18 @@ test('nested JSON planning owns only the exact handler within one matcher group'
   assert.throws(() => planJsonNestedArrayEntry('{"hooks":{"SessionStart":[{"matcher":"","hooks":[]},{"matcher":"","hooks":[]}]}}', locator, owned), /ambiguous/);
 });
 
+test('adopted nested JSON uses the same byte-preserving remover for its uninstall outcome', () => {
+  const owned = { type: 'command', command: 'node taskmem', timeout: 10 };
+  const locator = { path: ['hooks', 'SessionStart'], match: { matcher: '' }, nestedPath: ['hooks'] };
+  const current = '{\n  "hooks" : {\n    "SessionStart" : [\n      {\n        "matcher" : "",\n        "hooks" : [\n          {"command":"keep"},\n          { "timeout": 10, "command": "node taskmem", "type": "command" }\n        ]\n      }\n    ]\n  },\n  "unrelated" :  true\n}\n';
+  const expected = '{\n  "hooks" : {\n    "SessionStart" : [\n      {\n        "matcher" : "",\n        "hooks" : [\n          {"command":"keep"}\n        ]\n      }\n    ]\n  },\n  "unrelated" :  true\n}\n';
+  const plan = planJsonNestedArrayEntry(current, locator, owned);
+  assert.equal(plan.action, 'adopt-managed-json-entry');
+  const removal = removeManagedRegion(plan.after, plan, safeTarget(plan.after));
+  assert.equal(removal.after_sha256, plan.uninstall_sha256);
+  assert.equal(removal.after, expected);
+});
+
 test('json planning supports empty files and missing object paths but rejects duplicate keys and prototype paths', () => {
   const owned = { type: 'command', command: 'node taskmem', timeout: 10 };
   const locator = { path: ['hooks', 'SessionStart'], collection: 'array' };
