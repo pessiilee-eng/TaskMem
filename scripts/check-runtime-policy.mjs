@@ -46,6 +46,9 @@ function scanSource(path, source) {
     ['network-module', new RegExp(`(?:from\\s*|import\\s*(?:\\(\\s*)?|require\\s*\\(\\s*)['\"]${networkModules}['\"]`, 'g')],
     ['network-global', /\b(?:fetch|WebSocket|EventSource)\b|globalThis\s*\[\s*['"](?:fetch|WebSocket|EventSource)['"]\s*\]/g],
     ['network-command', /['"](?:\/(?:usr\/)?bin\/)?(?:curl|wget|nc|ssh|scp|socat)['"]/g],
+    ['module-loader-factory', /\bcreateRequire\b/g],
+    ['module-loader-alias', /\b[A-Za-z_$][\w$]*\s*=\s*require\b/g],
+    ['builtin-module-loader', /\b(?:process\s*\.\s*)?getBuiltinModule\b/g],
   ];
   for (const [rule, pattern] of checks) {
     for (const match of expanded.matchAll(pattern)) violations.push({ path, rule, match: match[0] });
@@ -55,9 +58,6 @@ function scanSource(path, source) {
     if (!/^(['"])[A-Za-z0-9_@./:-]+\1$/.test(argument)) {
       violations.push({ path, rule: 'dynamic-module-construction', match: match[0] });
     }
-  }
-  for (const match of expanded.matchAll(/\b(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*=\s*require\b/g)) {
-    violations.push({ path, rule: 'dynamic-module-alias', match: match[0] });
   }
   return violations;
 }

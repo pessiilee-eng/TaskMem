@@ -79,6 +79,9 @@ for (const [label, source] of [
   ['child command literal', "spawnSync('/usr/bin/env', ['curl', 'example.invalid']);\n"],
   ['variable-composed dynamic import', "const prefix = 'node:'; const family = 'net'; await import(prefix + family);\n"],
   ['variable-composed dynamic require', "const prefix = 'node:'; const family = 'dns'; require(prefix + family);\n"],
+  ['createRequire alias loader', "import { createRequire } from 'node:module';\nconst load = createRequire(import.meta.url);\nload('node:net');\n"],
+  ['later require alias assignment', "let load;\nload = require;\nload('node:net');\n"],
+  ['process getBuiltinModule alias', "const load = process.getBuiltinModule;\nload('node:net');\n"],
 ]) {
   test(`runtime policy rejects ${label}`, () => {
     const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
