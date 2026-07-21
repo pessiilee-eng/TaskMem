@@ -75,6 +75,36 @@ function expandedTemplateSubstitutions(surface) {
   });
 }
 
+function templateLiteralSurfaces(source) {
+  const surfaces = [];
+  let index = 0;
+  while (index < source.length) {
+    if (source[index] !== '`') { index += 1; continue; }
+    const precedingEscapes = source.slice(0, index).match(/\\+$/)?.[0].length || 0;
+    if (precedingEscapes % 2) { index += 1; continue; }
+    const start = index + 1;
+    index = start;
+    while (index < source.length) {
+      if (source[index] === '\\') { index += 2; continue; }
+      if (source[index] === '`') {
+        surfaces.push(source.slice(start, index));
+        index += 1;
+        break;
+      }
+      index += 1;
+    }
+  }
+  return surfaces;
+}
+
+function javascriptCommandSurfaces(source) {
+  const expanded = expandedLiterals(source);
+  const ordinary = [...expanded.matchAll(/(["'])((?:\\.|(?!\1)[^\\\r\n])*)\1/g)]
+    .map(match => match[2]);
+  const templates = templateLiteralSurfaces(expanded).map(expandedTemplateSubstitutions);
+  return [...ordinary, ...templates];
+}
+
 function expandedKnownReceivers(source) {
   let expanded = source;
   const groupedKnownReceiver = new RegExp(`\\(${javascriptTokenGap}(process|Module|module|globalThis)${javascriptTokenGap}\\)`, 'g');
@@ -208,8 +238,7 @@ function commandViolations(path, source) {
   }
   const surfaces = path.endsWith('.sh')
     ? [source, ...straightLineShellCommandWords(source)]
-    : [...expandedLiterals(source).matchAll(/(["'`])((?:\\.|(?!\1)[^\\\r\n])*)\1/g)]
-      .map(match => match[1] === '`' ? expandedTemplateSubstitutions(match[2]) : match[2]);
+    : javascriptCommandSurfaces(source);
   for (const surface of surfaces) {
     for (const match of surface.matchAll(/\$'/g)) {
       violations.push({ path, rule: 'command-obfuscation', match: match[0] });

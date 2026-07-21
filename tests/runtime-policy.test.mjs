@@ -415,11 +415,35 @@ for (const [label, path, source] of [
   });
 }
 
+for (const [label, source] of [
+  ['LF multiline template fixed substitution', "execSync(`\ncu${\"rl\"} --fail https://example.invalid`);\n"],
+  ['CRLF multiline template fixed substitution', "execSync(`\r\nwg${'et'} --quiet https://example.invalid`);\r\n"],
+  ['lone-CR multiline template fixed substitution', "execSync(`\rn${\"c\"} -vz example.invalid 443`);\r"],
+  ['U+2028 multiline template fixed substitution', "execSync(`\u2028s${'sh'} -T git@example.invalid`);\n"],
+  ['U+2029 multiline template fixed substitution', "execSync(`\u2029s${\"cp\"} file git@example.invalid:/tmp/file`);\n"],
+]) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === 'network-command'), true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
 for (const [label, path, source] of [
   ['JavaScript template longer fixed command name', 'lib/value.mjs', "execSync(`cu${\"rled\"} --version`);\n"],
   ['JavaScript template dynamic identifier substitution', 'lib/value.mjs', "execSync(`cu${suffix} --version`);\n"],
   ['JavaScript template mixed fixed and dynamic substitution', 'lib/value.mjs', "execSync(`cu${'r' + suffix} --version`);\n"],
   ['JavaScript template escaped substitution text', 'lib/value.mjs', "execSync(`cu\\${\"rl\"} --version`);\n"],
+  ['JavaScript multiline template dynamic substitution', 'lib/value.mjs', "execSync(`\ncu${suffix} --version`);\n"],
+  ['JavaScript multiline template escaped substitution text', 'lib/value.mjs', "execSync(`\r\ncu\\${\"rl\"} --version`);\n"],
+  ['JavaScript multiline template longer fixed command name', 'lib/value.mjs', "execSync(`\rcu${\"rled\"} --version`);\n"],
+  ['JavaScript multiline template escaped backtick', 'lib/value.mjs', "execSync(`\u2028cu\\`rled --version`);\n"],
+  ['JavaScript escaped template delimiters in regex', 'lib/value.mjs', "const marker = /\\`curl --version\\`/;\n"],
   ['shell straight-line longer command name', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nclient="${client}rled"\n"$client" --version\n'],
   ['shell command-substitution reassignment', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nclient="${client}$(printf rl)"\n"$client" --version\n'],
   ['shell parameter-operator reassignment', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nclient="${client}${suffix:-rl}"\n"$client" --version\n'],
