@@ -128,6 +128,9 @@ for (const [label, source] of [
   ['absolute socat with arguments', "run('/usr/local/bin/socat TCP:example.invalid:443 STDIO');\n"],
   ['current-relative curl command', "exec('./curl --fail https://example.invalid');\n"],
   ['parent-relative wget command', "exec('../../tools/wget --quiet https://example.invalid');\n"],
+  ['tilde-home curl command string', "exec('~/bin/curl --fail https://example.invalid');\n"],
+  ['environment-home curl command string', "exec('$HOME/bin/curl --fail https://example.invalid');\n"],
+  ['braced-home curl command string', "exec('${HOME}/bin/curl --fail https://example.invalid');\n"],
 ]) {
   test(`runtime policy rejects ${label}`, () => {
     const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
@@ -147,6 +150,10 @@ for (const [label, source] of [
   ['shell backslash-prefixed command', '#!/bin/sh\n\\curl --fail https://example.invalid\n'],
   ['shell current-relative command', '#!/bin/sh\n./curl --fail https://example.invalid\n'],
   ['shell parent-relative command', '#!/bin/sh\n../bin/curl --fail https://example.invalid\n'],
+  ['shell tilde-home command', '#!/bin/sh\n~/bin/curl --fail https://example.invalid\n'],
+  ['shell environment-home command', '#!/bin/sh\n$HOME/bin/curl --fail https://example.invalid\n'],
+  ['shell braced-home command', '#!/bin/sh\n${HOME}/bin/curl --fail https://example.invalid\n'],
+  ['shell quoted environment-home command', '#!/bin/sh\n"$HOME/bin/curl" --fail https://example.invalid\n'],
   ['shell escaped curl name', '#!/bin/sh\nc\\url --fail https://example.invalid\n'],
   ['shell escaped wget name', '#!/bin/sh\nw\\get --quiet https://example.invalid\n'],
   ['shell escaped nc name', '#!/bin/sh\nn\\c -vz example.invalid 443\n'],

@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 const runtimePrefixes = ['package/bin/', 'package/lib/', 'package/adapters/'];
 const runtimeExtensions = /\.(?:[cm]?js|sh)$/;
 const networkModules = '(?:node:)?(?:http|https|http2|net|tls|dgram|dns)(?:\/promises)?';
-const forbiddenCommand = /(?:^|[\s;&|()="'`=])((?:(?:\/(?:[A-Za-z0-9._+-]+\/)*)|(?:(?:\.{1,2}|[A-Za-z0-9._+-]+)\/)+)?(?:curl|wget|nc|ssh|scp|socat))(?=$|[\s;&|()="'`])/gm;
+const forbiddenCommands = new Set(['curl', 'wget', 'nc', 'ssh', 'scp', 'socat']);
+const commandToken = /[^\s;&|()<>="'`]+/g;
 
 function fail(message) { throw new Error(message); }
 
@@ -47,8 +48,12 @@ function commandViolations(path, source) {
   const violations = [];
   for (const surface of surfaces) {
     const commandSurface = path.endsWith('.sh') ? surface.replace(/\\(?=[A-Za-z])/g, '') : surface;
-    for (const match of commandSurface.matchAll(forbiddenCommand)) {
-      violations.push({ path, rule: 'network-command', match: match[1] });
+    for (const match of commandSurface.matchAll(commandToken)) {
+      const token = match[0];
+      const basename = token.slice(token.lastIndexOf('/') + 1);
+      if (forbiddenCommands.has(basename)) {
+        violations.push({ path, rule: 'network-command', match: token });
+      }
     }
   }
   return violations;
