@@ -77,6 +77,8 @@ for (const [label, source] of [
   ['network global', "globalThis['fetch']('https://example.invalid');\n"],
   ['constructed network global', "globalThis['Web' + 'Socket'];\n"],
   ['child command literal', "spawnSync('/usr/bin/env', ['curl', 'example.invalid']);\n"],
+  ['variable-composed dynamic import', "const prefix = 'node:'; const family = 'net'; await import(prefix + family);\n"],
+  ['variable-composed dynamic require', "const prefix = 'node:'; const family = 'dns'; require(prefix + family);\n"],
 ]) {
   test(`runtime policy rejects ${label}`, () => {
     const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });

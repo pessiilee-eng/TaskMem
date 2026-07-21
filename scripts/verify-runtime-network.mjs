@@ -43,11 +43,27 @@ export function verifyRuntimeNetwork(tarballPath, { platform = process.platform 
     };
     mkdirSync(env.HOME, { recursive: true });
     run('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', prefix, tarball], { env });
-    const cli = join(prefix, 'node_modules', 'taskmem', 'bin', 'taskmem.mjs');
+    const installed = join(prefix, 'node_modules', 'taskmem');
+    const cli = join(installed, 'bin', 'taskmem.mjs');
+    const project = join(isolated, 'project');
+    mkdirSync(project);
+    run(process.execPath, [
+      join(installed, 'bin', 'taskmem-init.mjs'), '--root', project,
+      '--project-name', 'Runtime Network Verification', '--goal', 'Trace read-only TaskMem operations',
+      '--agent-mode', 'single', '--controller', 'codex', '--stage', 'verification',
+      '--next-step', 'Inspect network syscalls', '--json',
+    ], { env });
     const traces = [];
-    for (const [name, args] of [['version', ['--version', '--json']], ['help', ['help', '--json']]]) {
+    const commands = [
+      ['version', cli, ['--version', '--json']],
+      ['help', cli, ['help', '--json']],
+      ['validate', join(installed, 'bin', 'taskmem-validate.mjs'), ['--root', project, '--json']],
+      ['resume', join(installed, 'bin', 'taskmem-resume.mjs'), ['--root', project, '--json']],
+      ['codex-adapter-resume', join(installed, 'adapters', 'codex.mjs'), ['resume', '--root', project, '--json']],
+    ];
+    for (const [name, script, args] of commands) {
       const log = join(isolated, `${name}.strace`);
-      run('strace', ['-f', '-e', 'trace=network', '-o', log, process.execPath, cli, ...args], { env });
+      run('strace', ['-f', '-e', 'trace=network', '-o', log, process.execPath, script, ...args], { env });
       traces.push({ command: name, ...classifyStrace(readFileSync(log, 'utf8')) });
     }
     const violations = traces.flatMap(trace => trace.violations.map(line => ({ command: trace.command, line })));

@@ -63,7 +63,7 @@ function inspectPrivacy(tarball, entries) {
   ];
   for (const entry of entries.filter(item => item.type === '-')) {
     const text = entryText(tarball, entry.name);
-    if (text.includes('\0')) continue;
+    if (text.includes('\0')) violations.push({ path: entry.name, rule: 'nul-or-binary-content', match: '<NUL>' });
     for (const [rule, pattern] of patterns) {
       for (const match of text.matchAll(pattern)) violations.push({ path: entry.name, rule, match: match[0] });
     }
@@ -93,6 +93,40 @@ function snapshot(paths) {
     const bytes = readFileSync(path);
     return [path, { exists: true, sha256: createHash('sha256').update(bytes).digest('hex'), mode: entry.mode & 0o777 }];
   }));
+}
+
+export function deriveApprovalAudit(observations) {
+  const phases = [
+    'before_setup', 'after_setup',
+    'before_pending_doctor', 'after_pending_doctor',
+    'before_native_helper', 'after_native_helper',
+    'before_healthy_doctor', 'after_healthy_doctor',
+    'before_uninstall', 'after_uninstall', 'final',
+  ];
+  if (!Array.isArray(observations) || observations.length !== phases.length
+    || observations.some((item, index) => item?.phase !== phases[index] || !item.state || typeof item.state !== 'object')) {
+    fail('Approval audit requires the complete ordered lifecycle observations');
+  }
+  const states = new Map(observations.map(item => [item.phase, item.state]));
+  const equal = (left, right) => JSON.stringify(states.get(left)) === JSON.stringify(states.get(right));
+  const boundaries = [
+    ['setup', 'before_setup', 'after_setup'],
+    ['setup_to_pending_boundary', 'after_setup', 'before_pending_doctor'],
+    ['pending_doctor', 'before_pending_doctor', 'after_pending_doctor'],
+    ['project_journey', 'after_pending_doctor', 'before_native_helper'],
+    ['native_helper_to_healthy_boundary', 'after_native_helper', 'before_healthy_doctor'],
+    ['healthy_doctor', 'before_healthy_doctor', 'after_healthy_doctor'],
+    ['healthy_to_uninstall_boundary', 'after_healthy_doctor', 'before_uninstall'],
+    ['uninstall', 'before_uninstall', 'after_uninstall'],
+    ['final_readback', 'after_uninstall', 'final'],
+  ];
+  const taskmemMutations = boundaries.filter(([, before, after]) => !equal(before, after)).map(([label]) => label);
+  return {
+    observations: structuredClone(observations),
+    native_helper_changed_approval: !equal('before_native_helper', 'after_native_helper'),
+    taskmem_mutations: taskmemMutations,
+    taskmem_wrote_approval: taskmemMutations.length > 0,
+  };
 }
 
 function install(tarball, prefix, env, ignoreScripts) {
@@ -161,14 +195,17 @@ function fullJourney(tarball) {
     const installed = install(tarball, journeyPrefix, { ...commonEnv, npm_config_cache: cacheJourney }, true);
     const node = process.execPath;
     const cli = join(installed, 'bin', 'taskmem.mjs');
+    const approvalObservations = [];
+    const observeApproval = phase => approvalObservations.push({ phase, state: snapshot([approval])[approval] });
     const setupArgs = ['--agents', 'codex,claude_code,hermes', '--project-parent', projects];
+    observeApproval('before_setup');
     const setup = confirmedMutation(node, cli, 'setup', setupArgs, commonEnv);
+    observeApproval('after_setup');
     if (!setup.ok) fail('Packed setup did not complete');
 
-    const noApprovalBefore = snapshot([approval]);
+    observeApproval('before_pending_doctor');
     const pending = cliJson(node, cli, ['doctor', '--json'], commonEnv);
-    const noApprovalAfter = snapshot([approval]);
-    if (JSON.stringify(noApprovalBefore) !== JSON.stringify(noApprovalAfter)) fail('TaskMem mutated Hermes provider approval while pending');
+    observeApproval('after_pending_doctor');
     if (pending.integrations?.hermes !== 'configured_pending_consent' || pending.ready !== false) fail('Hermes pending-consent state was not preserved');
 
     const proposal = {
@@ -196,17 +233,24 @@ function fullJourney(tarball) {
 
     const consentCommand = `/usr/bin/env node ${join(home, '.taskmem', 'adapters', 'hermes-first-turn.mjs')}`;
     const simulatedNativeApproval = `${JSON.stringify({ event: 'pre_llm_call', command: consentCommand })}\n`;
+    observeApproval('before_native_helper');
     writeFileSync(approval, simulatedNativeApproval, { mode: 0o600 });
-    const approvalBeforeDoctor = snapshot([approval]);
+    observeApproval('after_native_helper');
+    observeApproval('before_healthy_doctor');
     const healthy = cliJson(node, cli, ['doctor', '--consentText', simulatedNativeApproval.trim(), '--json'], commonEnv);
-    const approvalAfterDoctor = snapshot([approval]);
-    if (JSON.stringify(approvalBeforeDoctor) !== JSON.stringify(approvalAfterDoctor)) fail('TaskMem mutated simulated Hermes native approval');
+    observeApproval('after_healthy_doctor');
     if (!healthy.ready || healthy.integrations?.hermes !== 'healthy') fail('Hermes native approval fixture was not recognized');
 
+    observeApproval('before_uninstall');
     const uninstall = confirmedMutation(node, cli, 'uninstall', ['--consentText', simulatedNativeApproval.trim()], commonEnv);
+    observeApproval('after_uninstall');
     if (!uninstall.uninstalled || existsSync(join(home, '.taskmem'))) fail('Packed uninstall did not remove TaskMem runtime');
     if (JSON.stringify(snapshot(auditedConfigs.slice(0, -1))) !== JSON.stringify(originalConfigurations)) fail('Uninstall did not restore user configuration exactly');
     if (!existsSync(join(project, '.taskmem', 'READY'))) fail('Uninstall removed project memory');
+    observeApproval('final');
+    const approvalAudit = deriveApprovalAudit(approvalObservations);
+    if (approvalAudit.taskmem_wrote_approval) fail(`TaskMem mutated Hermes provider approval during: ${approvalAudit.taskmem_mutations.join(', ')}`);
+    if (!approvalAudit.native_helper_changed_approval) fail('Simulated Hermes native approval helper did not create the expected transition');
     return {
       normal_install: { inert: true, scripts_enabled: true },
       ignore_scripts_install: { ok: true, scripts_disabled: true },
@@ -221,7 +265,7 @@ function fullJourney(tarball) {
           before_ready: pending.ready,
           after_native_approval: healthy.integrations.hermes,
           after_ready: healthy.ready,
-          taskmem_wrote_approval: false,
+          approval_audit: approvalAudit,
         },
         doctor: healthy.ok,
         uninstall: uninstall.uninstalled,

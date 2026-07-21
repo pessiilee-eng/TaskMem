@@ -157,13 +157,20 @@ test('packed artifact verifier exercises the isolated public journey and preserv
     assert.equal(verified.journey.fresh_process_resume, true);
     assert.equal(verified.journey.controller_transfer, true);
     assert.equal(verified.journey.second_adapter_resume, true);
-    assert.deepEqual(verified.journey.hermes, {
-      before_native_approval: 'configured_pending_consent',
-      before_ready: false,
-      after_native_approval: 'healthy',
-      after_ready: true,
-      taskmem_wrote_approval: false,
-    });
+    assert.equal(verified.journey.hermes.before_native_approval, 'configured_pending_consent');
+    assert.equal(verified.journey.hermes.before_ready, false);
+    assert.equal(verified.journey.hermes.after_native_approval, 'healthy');
+    assert.equal(verified.journey.hermes.after_ready, true);
+    assert.equal(verified.journey.hermes.approval_audit.taskmem_wrote_approval, false);
+    assert.equal(verified.journey.hermes.approval_audit.native_helper_changed_approval, true);
+    assert.deepEqual(verified.journey.hermes.approval_audit.taskmem_mutations, []);
+    assert.deepEqual(verified.journey.hermes.approval_audit.observations.map(item => item.phase), [
+      'before_setup', 'after_setup',
+      'before_pending_doctor', 'after_pending_doctor',
+      'before_native_helper', 'after_native_helper',
+      'before_healthy_doctor', 'after_healthy_doctor',
+      'before_uninstall', 'after_uninstall', 'final',
+    ]);
     assert.equal(verified.journey.doctor, true);
     assert.equal(verified.journey.uninstall, true);
     assert.equal(verified.journey.configuration_restored, true);
@@ -173,12 +180,45 @@ test('packed artifact verifier exercises the isolated public journey and preserv
   }
 });
 
+test('approval audit derives TaskMem writes from complete lifecycle observations', async () => {
+  const { deriveApprovalAudit } = await import('../scripts/verify-packed-artifact.mjs');
+  const absent = { exists: false };
+  const approved = { exists: true, sha256: 'a'.repeat(64), mode: 0o600 };
+  const phases = [
+    ['before_setup', absent], ['after_setup', absent],
+    ['before_pending_doctor', absent], ['after_pending_doctor', absent],
+    ['before_native_helper', absent], ['after_native_helper', approved],
+    ['before_healthy_doctor', approved], ['after_healthy_doctor', approved],
+    ['before_uninstall', approved], ['after_uninstall', approved], ['final', approved],
+  ].map(([phase, state]) => ({ phase, state }));
+  const clean = deriveApprovalAudit(phases);
+  assert.equal(clean.taskmem_wrote_approval, false);
+  assert.equal(clean.native_helper_changed_approval, true);
+  assert.deepEqual(clean.taskmem_mutations, []);
+
+  for (const [phase, boundary, state] of [
+    ['after_setup', 'setup', approved],
+    ['after_pending_doctor', 'pending_doctor', approved],
+    ['before_native_helper', 'project_journey', approved],
+    ['after_healthy_doctor', 'healthy_doctor', absent],
+    ['after_uninstall', 'uninstall', absent],
+    ['final', 'final_readback', absent],
+  ]) {
+    const changed = phases.map(item => item.phase === phase ? { ...item, state } : item);
+    const dirty = deriveApprovalAudit(changed);
+    assert.equal(dirty.taskmem_wrote_approval, true, phase);
+    assert.equal(dirty.taskmem_mutations.includes(boundary), true, phase);
+  }
+  assert.throws(() => deriveApprovalAudit(phases.slice(1)), /complete ordered lifecycle/i);
+});
+
 for (const [label, content] of [
   ['personal path', 'private /Users/example/work\n'],
   ['internal workflow marker', 'artifact .agent-harness/state.yaml\n'],
   ['private key', '-----BEGIN PRIVATE KEY-----\n'],
   ['bearer token', 'Authorization: Bearer secret-value\n'],
   ['scoped install', 'npm install @example/taskmem\n'],
+  ['NUL-prefixed bearer and key material', '\0Authorization: Bearer hidden-secret\n-----BEGIN PRIVATE KEY-----\n'],
 ]) {
   test(`packed artifact privacy scan rejects ${label}`, () => {
     const temporary = mkdtempSync(join(tmpdir(), 'taskmem-packed-private-'));
