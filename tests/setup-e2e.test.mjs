@@ -413,3 +413,78 @@ test('uninstall holds the lock across final recomputation and refuses post-lock 
     assert.equal(existsSync(`${plan.taskmem_home}.setup.lock`), false);
   } finally { fx.cleanup(); }
 });
+
+test('setup recovery plan binds snapshot and derived publish-artifact states', () => {
+  const fx = installedFixture();
+  try {
+    crashSetup(fx, 'after-publish-artifact-codex');
+    const first = buildRecoveryPlan(fx.args, fx.context);
+    const backup = first.evidence.find(item => item.path.includes('.setup-backups-') && item.state.type === 'directory');
+    const snapshot = first.evidence.find(item => backup && dirname(item.path) === backup.path
+      && /^\d+$/.test(item.path.split('/').at(-1)) && item.state.type === 'file');
+    const artifact = first.evidence.find(item => item.path.includes('.taskmem-setup-publish-') && item.state.exists);
+    assert.ok(backup);
+    assert.ok(snapshot);
+    assert.ok(artifact);
+    writeFileSync(snapshot.path, 'confirmed snapshot drift\n');
+    const second = buildRecoveryPlan(fx.args, fx.context);
+    assert.notEqual(second.plan_sha256, first.plan_sha256);
+  } finally { fx.cleanup(); }
+});
+
+for (const evidenceKind of ['snapshot', 'publish-artifact']) {
+  test(`confirmed setup recovery rechecks ${evidenceKind} evidence under the shared lock`, () => {
+    const fx = installedFixture();
+    try {
+      crashSetup(fx, 'after-publish-artifact-codex');
+      const plan = buildRecoveryPlan(fx.args, fx.context);
+      const backup = plan.evidence.find(item => item.path.includes('.setup-backups-') && item.state.type === 'directory');
+      const evidence = evidenceKind === 'snapshot'
+        ? plan.evidence.find(item => backup && dirname(item.path) === backup.path
+          && /^\d+$/.test(item.path.split('/').at(-1)) && item.state.type === 'file')
+        : plan.evidence.find(item => item.path.includes('.taskmem-setup-publish-') && item.state.exists);
+      const before = readFileSync(evidence.path);
+      assert.throws(() => applyRecoveryPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, {
+        ...fx.context,
+        onRecoveryEvent(label) {
+          if (label === 'after-recompute') writeFileSync(evidence.path, `${evidenceKind} under-lock drift\n`);
+        },
+      }), /evidence.*changed|drift/i);
+      assert.equal(existsSync(evidence.path), true);
+      assert.notDeepEqual(readFileSync(evidence.path), before);
+      assert.ok(readdirSync(fx.home).some(name => name.includes('setup-journal')));
+    } finally { fx.cleanup(); }
+  });
+}
+
+test('confirmed J0 setup recovery refuses a valid J1 introduced before Task 5 lock acquisition', () => {
+  const fx = installedFixture();
+  try {
+    crashSetup(fx, 'after-journal-temp-operation-started-codex');
+    const plan = buildRecoveryPlan(fx.args, fx.context);
+    const journal = plan.evidence.find(item => item.path.endsWith('.setup-journal.json')).path;
+    const temp = plan.evidence.find(item => item.path.includes('.setup-journal.json.tmp-')).path;
+    const j1 = readFileSync(temp);
+    const targetsBefore = {
+      agents: readFileSync(fx.agents),
+      runtime: existsSync(join(fx.home, '.taskmem')),
+    };
+    let raced = false;
+    assert.throws(() => applyRecoveryPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, {
+      ...fx.context,
+      onRecoveryEvent(label) {
+        if (label !== 'after-recompute' || raced) return;
+        raced = true;
+        const moduleUrl = new URL('../lib/setup-transaction.mjs', import.meta.url).href;
+        const source = `const api = await import(${JSON.stringify(moduleUrl)}); try { api.recoverInterruptedTransaction({ taskmemHome: process.argv[1] }, { crashAt: 'after-recovery-journal-read' }); } catch (error) { if (!/simulated process death/i.test(error.message)) throw error; process.exit(86); }`;
+        const child = spawnSync(process.execPath, ['--input-type=module', '-e', source, plan.taskmem_home], { encoding: 'utf8' });
+        assert.equal(child.status, 86, child.stderr || child.stdout);
+      },
+    }), /evidence.*changed|confirmed.*evidence/i);
+    assert.equal(raced, true);
+    assert.deepEqual(readFileSync(journal), j1);
+    assert.equal(existsSync(temp), false);
+    assert.deepEqual(readFileSync(fx.agents), targetsBefore.agents);
+    assert.equal(existsSync(join(fx.home, '.taskmem')), targetsBefore.runtime);
+  } finally { fx.cleanup(); }
+});

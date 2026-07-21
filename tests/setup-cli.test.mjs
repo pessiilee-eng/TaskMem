@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +27,23 @@ function fixture({ tty = false, answer = '' } = {}) {
     async prompt() { return answer; },
   };
   return { home, chunks, io, cleanup: () => rmSync(home, { recursive: true, force: true }) };
+}
+
+function crashWithOwnedSetupStage(fx) {
+  const args = { agents: 'codex', env: fx.io.env, home: fx.home };
+  const moduleUrl = new URL('../lib/setup.mjs', import.meta.url).href;
+  const payload = JSON.stringify({ args, context: fx.io.context });
+  const source = `const api = await import(${JSON.stringify(moduleUrl)}); const value = JSON.parse(process.argv[1]); const plan = api.buildSetupPlan(value.args, value.context); api.applySetupPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, { ...value.context, onSetupEvent(label) { if (label === 'stage-ready') process.kill(process.pid, 'SIGKILL'); } });`;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', source, payload], { encoding: 'utf8' });
+  assert.equal(child.signal, 'SIGKILL', child.stderr || child.stdout);
+  const stages = readdirSync(fx.home).filter(name => name.includes('.setup-stage-'));
+  assert.equal(stages.length, 1);
+  const stage = realpathSync(join(fx.home, stages[0]));
+  const metadata = join(stage, '.taskmem-setup-stage.json');
+  assert.equal(lstatSync(stage).isDirectory(), true);
+  assert.equal(lstatSync(stage).mode & 0o777, 0o700);
+  assert.equal(lstatSync(metadata).mode & 0o777, 0o600);
+  return { stage, metadata };
 }
 
 test('setup dry-run JSON writes exactly one plan line to stdout and preview only to stderr', async () => {
@@ -125,7 +142,7 @@ test('interrupted setup CLI preview and no-confirm are write-free, then confirme
     assert.deepEqual(readdirSync(fx.home).sort(), evidenceBefore);
     fx.chunks.stdout = '';
     fx.chunks.stderr = '';
-    assert.equal(await runTaskmemCli(['setup', '--agents', 'codex', '--confirm-plan', recovery.plan_sha256, '--json'], fx.io), 0);
+    assert.equal(await runTaskmemCli(['setup', '--agents', 'codex', '--confirm-plan', recovery.plan_sha256, '--json'], fx.io), 0, fx.chunks.stderr);
     assert.equal(JSON.parse(fx.chunks.stdout).recovered, true);
     fx.chunks.stdout = '';
     assert.equal(await runTaskmemCli(['setup', '--agents', 'codex', '--dry-run', '--json'], fx.io), 0);
@@ -163,3 +180,67 @@ test('interrupted uninstall CLI dry-run and no-confirm are zero-write recovery p
     assert.equal(existsSync(join(fx.home, '.taskmem')), true);
   } finally { fx.cleanup(); }
 });
+
+test('SIGKILL before Task 5 journal publication leaves confirmation-gated owned stage recovery', async () => {
+  const fx = fixture();
+  try {
+    const { stage } = crashWithOwnedSetupStage(fx);
+    const before = readdirSync(stage).sort();
+    assert.equal(await runTaskmemCli(['setup', '--agents', 'codex', '--dry-run', '--json'], fx.io), 0);
+    const recovery = JSON.parse(fx.chunks.stdout);
+    assert.equal(recovery.kind, 'taskmem.recovery-plan');
+    assert.equal(recovery.recovery_type, 'setup');
+    assert.ok(recovery.evidence.some(item => item.path === stage));
+    assert.deepEqual(readdirSync(stage).sort(), before);
+    fx.chunks.stdout = '';
+    fx.chunks.stderr = '';
+    assert.notEqual(await runTaskmemCli(['setup', '--agents', 'codex', '--json'], fx.io), 0);
+    assert.equal(existsSync(stage), true);
+    fx.chunks.stdout = '';
+    fx.chunks.stderr = '';
+    assert.equal(
+      await runTaskmemCli(['setup', '--agents', 'codex', '--confirm-plan', recovery.plan_sha256, '--json'], fx.io),
+      0,
+      fx.chunks.stderr,
+    );
+    assert.equal(JSON.parse(fx.chunks.stdout).recovered, true);
+    assert.equal(existsSync(stage), false);
+    fx.chunks.stdout = '';
+    assert.equal(await runTaskmemCli(['setup', '--agents', 'codex', '--dry-run', '--json'], fx.io), 0);
+    assert.equal(JSON.parse(fx.chunks.stdout).kind, 'taskmem.setup-plan');
+  } finally { fx.cleanup(); }
+});
+
+for (const [label, corrupt] of [
+  ['malformed', ({ metadata }) => writeFileSync(metadata, '{bad\n')],
+  ['aliased', ({ metadata }) => {
+    const target = `${metadata}.real`;
+    renameSync(metadata, target);
+    symlinkSync(target, metadata);
+  }],
+  ['special', ({ metadata }) => {
+    rmSync(metadata);
+    mkdirSync(metadata);
+  }],
+  ['wrong-mode', ({ metadata }) => chmodSync(metadata, 0o644)],
+  ['content-bearing', ({ metadata }) => {
+    const value = JSON.parse(readFileSync(metadata, 'utf8'));
+    writeFileSync(metadata, `${JSON.stringify({ ...value, secret: 'must remain private' })}\n`);
+    chmodSync(metadata, 0o600);
+  }],
+  ['ambiguous', ({ stage }) => cpSync(stage, `${stage}-duplicate`, { recursive: true })],
+]) {
+  test(`unsafe setup stage ${label} evidence is preserved and refused`, async () => {
+    const fx = fixture();
+    try {
+      const owned = crashWithOwnedSetupStage(fx);
+      corrupt(owned);
+      const rootBefore = readdirSync(fx.home).sort();
+      fx.chunks.stdout = '';
+      fx.chunks.stderr = '';
+      assert.notEqual(await runTaskmemCli(['setup', '--agents', 'codex', '--dry-run', '--json'], fx.io), 0);
+      assert.deepEqual(readdirSync(fx.home).sort(), rootBefore);
+      assert.equal(existsSync(owned.stage), true);
+    } finally { fx.cleanup(); }
+  });
+}

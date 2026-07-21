@@ -21,7 +21,7 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
-import { applyTransaction, recoverInterruptedTransaction } from '../lib/setup-transaction.mjs';
+import { applyTransaction, inspectInterruptedTransactionEvidence, recoverInterruptedTransaction } from '../lib/setup-transaction.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const require = createRequire(import.meta.url);
@@ -2079,6 +2079,56 @@ test('initial atomic journal interruption is adopted and cleaned without an orph
     assert.equal(existsSync(initialTemp), false);
     assert.equal(existsSync(controls.journal), false);
     assert.equal(existsSync(controls.lock), false);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('read-only setup recovery inspection binds controls, snapshots, and every publish artifact', () => {
+  const fx = fixture();
+  try {
+    const { controls, journal } = crashTransaction(fx, 'after-publish-artifact-codex');
+    const inspected = inspectInterruptedTransactionEvidence({ taskmemHome: fx.taskmemHome });
+    const paths = inspected.evidence.map(item => item.path);
+    assert.ok(paths.includes(controls.lock));
+    assert.ok(paths.includes(controls.journal));
+    assert.ok(paths.includes(journal.backup_root));
+    for (const operation of journal.operations.filter(item => item.snapshot_locator !== null)) {
+      assert.ok(paths.includes(join(journal.backup_root, operation.snapshot_locator)));
+    }
+    for (const artifact of expectedPublishArtifacts(journal)) assert.ok(paths.includes(artifact));
+    assert.equal(JSON.stringify(inspected).includes('old codex user configuration'), false);
+
+    const snapshotPath = join(journal.backup_root, journal.operations.find(item => item.id === 'codex').snapshot_locator);
+    const first = JSON.stringify(inspected.evidence);
+    writeMode(snapshotPath, 'snapshot drift\n', 0o600);
+    assert.notEqual(JSON.stringify(inspectInterruptedTransactionEvidence({ taskmemHome: fx.taskmemHome }).evidence), first);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('setup recovery validates confirmed evidence under its acquired lock before successor promotion', () => {
+  const fx = fixture();
+  try {
+    const { controls } = crashProcess(fx, 'after-journal-temp-operation-started-codex');
+    const primaryBefore = readFileSync(controls.journal);
+    const temp = readdirSync(fx.root).map(name => join(fx.root, name))
+      .find(path => path.startsWith(`${controls.journal}.tmp-`));
+    const tempBefore = readFileSync(temp);
+    const targetsBefore = snapshot(fx.controlled);
+    let called = false;
+    assert.throws(() => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }, {
+      validateExpectedRecoveryEvidence(evidence) {
+        called = true;
+        assert.ok(evidence.evidence.some(item => item.path === controls.lock));
+        throw new Error('confirmed setup recovery evidence changed');
+      },
+    }), /confirmed setup recovery evidence changed/);
+    assert.equal(called, true);
+    assert.deepEqual(readFileSync(controls.journal), primaryBefore);
+    assert.deepEqual(readFileSync(temp), tempBefore);
+    assert.deepEqual(snapshot(fx.controlled), targetsBefore);
   } finally {
     rmSync(fx.root, { recursive: true, force: true });
   }
