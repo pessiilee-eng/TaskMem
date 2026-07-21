@@ -58,13 +58,15 @@ test('runtime policy accepts offline runtime code and emits one JSON result', ()
     'package.json': '{"name":"fixture"}\n',
     'bin/cli.mjs': "import { readFileSync } from 'node:fs';\nreadFileSync('local');\n",
     'lib/value.mjs': "export const controlCharacters = /[\\u0000-\\u001f\\u007f]/u;\nexport const value = 1;\n",
+    'adapters/session.sh': '#!/bin/sh\nexec /usr/bin/env node "${0%.sh}.mjs"\n',
+    'adapters/stop.sh': '#!/bin/sh\nexec /usr/bin/env node "${0%.sh}.mjs"\n',
   });
   try {
     const result = run(fx.tarball);
     assert.equal(result.status, 0, result.stderr || result.stdout);
     assert.deepEqual(JSON.parse(result.stdout), {
       kind: 'taskmem.runtime-policy', ok: true, tarball: fx.tarball,
-      scanned_files: 2, violations: [],
+      scanned_files: 4, violations: [],
     });
   } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
 });
@@ -110,6 +112,45 @@ for (const [label, source] of [
       const parsed = JSON.parse(result.stdout);
       assert.equal(parsed.ok, false);
       assert.equal(parsed.violations.length > 0, true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
+for (const [label, source] of [
+  ['exec curl command string', "exec('curl --fail https://example.invalid');\n"],
+  ['spawn shell command string', "spawn('/bin/sh', ['-c', 'wget --quiet https://example.invalid']);\n"],
+  ['spawnSync shell command string', "spawnSync('/usr/bin/env', ['sh', '-c', '/usr/bin/nc -vz example.invalid 443']);\n"],
+  ['absolute curl with arguments', "run('/usr/bin/curl --fail https://example.invalid');\n"],
+  ['absolute wget with arguments', "run('/opt/local/bin/wget --quiet https://example.invalid');\n"],
+  ['absolute nc with arguments', "run('/usr/bin/nc -vz example.invalid 443');\n"],
+  ['ssh with arguments', "run('ssh -T git@example.invalid');\n"],
+  ['absolute scp with arguments', "run('/usr/bin/scp file git@example.invalid:/tmp/file');\n"],
+  ['absolute socat with arguments', "run('/usr/local/bin/socat TCP:example.invalid:443 STDIO');\n"],
+]) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === 'network-command'), true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
+for (const [label, source] of [
+  ['shell direct command', '#!/bin/sh\ncurl --fail https://example.invalid\n'],
+  ['shell assigned command', '#!/bin/sh\ndownloader=/usr/bin/wget\n"$downloader" --quiet https://example.invalid\n'],
+]) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'adapters/bad.sh': source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === 'network-command'), true);
     } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
   });
 }

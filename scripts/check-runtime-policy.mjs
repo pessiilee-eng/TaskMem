@@ -5,8 +5,9 @@ import { isAbsolute, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const runtimePrefixes = ['package/bin/', 'package/lib/', 'package/adapters/'];
-const runtimeExtensions = /\.(?:[cm]?js|mjs)$/;
+const runtimeExtensions = /\.(?:[cm]?js|sh)$/;
 const networkModules = '(?:node:)?(?:http|https|http2|net|tls|dgram|dns)(?:\/promises)?';
+const forbiddenCommand = /(?:^|[\s;&|()="'`=])((?:(?:\/[A-Za-z0-9._+-]+)*\/)?(?:curl|wget|nc|ssh|scp|socat))(?=$|[\s;&|()="'`])/gm;
 
 function fail(message) { throw new Error(message); }
 
@@ -39,8 +40,22 @@ function expandedLiterals(source) {
   return expanded;
 }
 
-function scanSource(path, source) {
+function commandViolations(path, source) {
+  const surfaces = path.endsWith('.sh')
+    ? [source]
+    : [...expandedLiterals(source).matchAll(/(["'`])((?:\\.|(?!\1)[^\\\r\n])*)\1/g)].map(match => match[2]);
   const violations = [];
+  for (const surface of surfaces) {
+    for (const match of surface.matchAll(forbiddenCommand)) {
+      violations.push({ path, rule: 'network-command', match: match[1] });
+    }
+  }
+  return violations;
+}
+
+function scanSource(path, source) {
+  const violations = commandViolations(path, source);
+  if (path.endsWith('.sh')) return violations;
   const expanded = expandedLiterals(source);
   const escapeSurface = expanded.replaceAll(String.raw`/[\u0000-\u001f\u007f]/u`, '');
   for (const match of escapeSurface.matchAll(/\\(?:u(?:[0-9a-fA-F]{4}|\{[0-9a-fA-F]{1,6}\})|x[0-9a-fA-F]{2})/g)) {
@@ -49,7 +64,6 @@ function scanSource(path, source) {
   const checks = [
     ['network-module', new RegExp(`(?:from\\s*|import\\s*(?:\\(\\s*)?|require\\s*\\(\\s*)['\"]${networkModules}['\"]`, 'g')],
     ['network-global', /\b(?:fetch|WebSocket|EventSource)\b|globalThis\s*\[\s*['"](?:fetch|WebSocket|EventSource)['"]\s*\]/g],
-    ['network-command', /['"](?:\/(?:usr\/)?bin\/)?(?:curl|wget|nc|ssh|scp|socat)['"]/g],
     ['commonjs-loader-capability', /\brequire\b/g],
     ['module-loader-factory', /\bcreateRequire\b/g],
     ['builtin-module-loader', /\b(?:process\s*\.\s*)?getBuiltinModule\b/g],
