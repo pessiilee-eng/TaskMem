@@ -57,7 +57,7 @@ test('runtime policy accepts offline runtime code and emits one JSON result', ()
   const fx = fixture({
     'package.json': '{"name":"fixture"}\n',
     'bin/cli.mjs': "import { readFileSync } from 'node:fs';\nreadFileSync('local');\n",
-    'lib/value.mjs': "export const controlCharacters = /[\\u0000-\\u001f\\u007f]/u;\nexport const message = 'c\"ur\"led normally';\nexport const value = 1;\n",
+    'lib/value.mjs': "export const controlCharacters = /[\\u0000-\\u001f\\u007f]/u;\nexport const message = 'c\"ur\"led normally';\nexport const rootMarker = '$';\nexport const value = 1;\n",
     'adapters/session.sh': '#!/bin/sh\nlabel=c"ur"led\nexec /usr/bin/env node "${0%.sh}.mjs"\n',
     'adapters/stop.sh': '#!/bin/sh\nexec /usr/bin/env node "${0%.sh}.mjs"\n',
   });
@@ -112,6 +112,29 @@ for (const [label, source] of [
       const parsed = JSON.parse(result.stdout);
       assert.equal(parsed.ok, false);
       assert.equal(parsed.violations.length > 0, true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
+for (const [label, path, source] of [
+  ['shell LF line continuation', 'adapters/bad.sh', '#!/bin/sh\ncu\\\nrl --fail https://example.invalid\n'],
+  ['shell absolute LF line continuation', 'adapters/bad.sh', '#!/bin/sh\n/usr/bin/cu\\\nrl --fail https://example.invalid\n'],
+  ['shell CRLF line continuation', 'adapters/bad.sh', '#!/bin/sh\r\ncu\\\r\nrl --fail https://example.invalid\r\n'],
+  ['JavaScript single-quoted LF line continuation', 'lib/bad.mjs', "exec('cu\\\nrl --fail https://example.invalid');\n"],
+  ['JavaScript single-quoted CRLF line continuation', 'lib/bad.mjs', "exec('cu\\\r\nrl --fail https://example.invalid');\n"],
+  ['JavaScript double-quoted LF line continuation', 'lib/bad.mjs', 'exec("cu\\\nrl --fail https://example.invalid");\n'],
+  ['JavaScript double-quoted CRLF line continuation', 'lib/bad.mjs', 'exec("cu\\\r\nrl --fail https://example.invalid");\n'],
+  ['shell ANSI-C hex literal', 'adapters/bad.sh', "#!/bin/sh\n$'c\\x75rl' --fail https://example.invalid\n"],
+  ['shell ANSI-C octal literal', 'adapters/bad.sh', "#!/bin/sh\n$'c\\165rl' --fail https://example.invalid\n"],
+]) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', [path]: source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === 'command-obfuscation'), true);
     } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
   });
 }

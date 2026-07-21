@@ -52,11 +52,17 @@ function normalizeLiteralShellWords(surface) {
 }
 
 function commandViolations(path, source) {
+  const violations = [];
+  for (const match of source.matchAll(/\\(?:\r\n|\n)/g)) {
+    violations.push({ path, rule: 'command-obfuscation', match: match[0] });
+  }
   const surfaces = path.endsWith('.sh')
     ? [source]
     : [...expandedLiterals(source).matchAll(/(["'`])((?:\\.|(?!\1)[^\\\r\n])*)\1/g)].map(match => match[2]);
-  const violations = [];
   for (const surface of surfaces) {
+    for (const match of surface.matchAll(/\$'/g)) {
+      violations.push({ path, rule: 'command-obfuscation', match: match[0] });
+    }
     const commandSurface = normalizeLiteralShellWords(surface);
     for (const match of commandSurface.matchAll(commandToken)) {
       const token = match[0];
