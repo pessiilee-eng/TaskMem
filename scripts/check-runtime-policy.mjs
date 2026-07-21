@@ -49,9 +49,6 @@ function expandedLiterals(source) {
       const prefix = input.slice(0, offset).replace(trailingTokenGap, '');
       return prefix && /[A-Za-z0-9_$.)\]}"'`]/.test(prefix.at(-1)) ? all : `${quote}${value}${quote}`;
     });
-  } while (expanded !== previous);
-  do {
-    previous = expanded;
     expanded = expanded.replace(concatenated, (_all, quote, left, _rightQuote, right) => `${quote}${left}${right}${quote}`);
   } while (expanded !== previous);
   return expanded;
@@ -109,7 +106,7 @@ function scanSource(path, source) {
     ['node-internal-binding', new RegExp(`\\bprocess${javascriptDirectMemberAccess}(?:binding|_linkedBinding|dlopen|mainModule)\\b`, 'g')],
     ['node-module-loader', new RegExp(`\\b(?:Module|module)${javascriptDirectMemberAccess}`, 'g')],
     ['runtime-code-generation', new RegExp(`\\b(?:eval|Function)\\b|${javascriptDirectMemberAccess}constructor\\b`, 'g')],
-    ['computed-capability-access', new RegExp(`\\b(?:process|module|globalThis)${javascriptComputedMemberAccess}`, 'g')],
+    ['computed-capability-access', new RegExp(`\\b(?:process|Module|module|globalThis)${javascriptComputedMemberAccess}`, 'g')],
   ];
   for (const [rule, pattern] of checks) {
     for (const match of expanded.matchAll(pattern)) violations.push({ path, rule, match: match[0] });

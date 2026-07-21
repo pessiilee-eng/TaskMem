@@ -205,6 +205,22 @@ for (const [label, source, rule, matchNeedle] of [
   });
 }
 
+for (const [label, source, matchNeedle] of [
+  ['capital Module computed member with block-comment gaps', "Module/* before */[/* key */key];\n", '['],
+  ['capital Module optional computed member with line-comment gaps', "Module// before\n?.// after\n[// key\nkey];\n", '?.'],
+]) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === 'computed-capability-access' && item.match.includes(matchNeedle)), true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
 for (const [label, source] of [
   ['left-parenthesized single-quoted grouped simple literal', "exec((/* grouped */'cu')/* plus */+/* right */'rl --fail https://example.invalid');\n"],
   ['left-parenthesized double-quoted grouped simple literal', 'exec((/* grouped */"wg")/* plus */+/* right */"et --quiet https://example.invalid");\n'],
@@ -223,6 +239,40 @@ for (const [label, source] of [
       const parsed = JSON.parse(result.stdout);
       assert.equal(parsed.ok, false);
       assert.equal(parsed.violations.some(item => item.rule === 'network-command'), true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
+for (const [label, source] of [
+  ['fixed-point left-grouped single-quoted concatenation', "exec((/* group */'c'/* inner */+/* inner */'u')/* outer */+/* outer */'rl --fail https://example.invalid');\n"],
+  ['fixed-point nested-left double-quoted concatenation', 'exec(((/* group */"w"/* inner */+/* inner */"g"))/* outer */+/* outer */"et --quiet https://example.invalid");\n'],
+  ['fixed-point right-grouped single-quoted concatenation', "exec('n'/* outer */+/* outer */(/* group */'c'/* inner */+/* inner */' -vz example.invalid 443'));\n"],
+  ['fixed-point nested-right double-quoted concatenation', 'exec("s"/* outer */+/* outer */((/* group */"s"/* inner */+/* inner */"h -T git@example.invalid")));\n'],
+  ['fixed-point both-grouped single-quoted concatenations', "exec((/* left */'s'/* inner */+/* inner */'')/* outer */+/* outer */(/* right */'c'/* inner */+/* inner */'p file git@example.invalid:/tmp/file'));\n"],
+  ['fixed-point nested-both double-quoted concatenations', 'exec(((/* left */"s"/* inner */+/* inner */"o"))/* outer */+/* outer */((/* right */"c"/* inner */+/* inner */"at TCP:example.invalid:443 STDIO")));\n'],
+]) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === 'network-command'), true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
+for (const [label, source] of [
+  ['left-grouped fixed-point longer command name', "exec((/* group */'cu'/* inner */+/* inner */'r')/* outer */+/* outer */'led --version');\n"],
+  ['right-grouped fixed-point longer command name', "exec('down'/* outer */+/* outer */((/* group */'load'/* inner */+/* inner */'er --version')));\n"],
+]) {
+  test(`runtime policy accepts ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/value.mjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.equal(result.status, 0, result.stderr || result.stdout);
+      assert.equal(JSON.parse(result.stdout).ok, true);
     } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
   });
 }
