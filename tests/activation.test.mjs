@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ import { runTaskmemCli } from '../bin/taskmem.mjs';
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 
 function fixture() {
-  const home = mkdtempSync(join(tmpdir(), 'taskmem-activation-'));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'taskmem-activation-')));
   const projects = join(home, 'projects');
   mkdirSync(projects);
   const env = { HOME: home, PATH: process.env.PATH || '', TASKMEM_HOME: packageRoot };
@@ -30,6 +30,19 @@ function fixture() {
     source_session: 'codex://activation-test',
   };
   return { home, projects, env, context, proposal, cleanup: () => rmSync(home, { recursive: true, force: true }) };
+}
+
+function initializeFromProposal(root, proposal) {
+  return initializeProject({
+    root,
+    'project-name': proposal.project_name,
+    goal: proposal.project_goal,
+    'agent-mode': proposal.agent_mode,
+    controller: proposal.controller,
+    stage: proposal.stage,
+    'next-step': proposal.next_step,
+    ...(proposal.source_session ? { 'source-session': proposal.source_session } : {}),
+  });
 }
 
 function expectedFacts(proposal) {
@@ -110,6 +123,54 @@ test('new activation refuses collisions, symlink parents, unwritable parents, an
   }
 });
 
+test('activation rejects intermediate symbolic links and non-directory path ancestors', () => {
+  const fx = fixture();
+  try {
+    const realContainer = join(fx.home, 'real-container');
+    const projects = join(realContainer, 'projects');
+    const aliasContainer = join(fx.home, 'alias-container');
+    mkdirSync(projects, { recursive: true });
+    symlinkSync(realContainer, aliasContainer);
+    assert.throws(
+      () => planActivation({ ...fx.proposal, project_parent: join(aliasContainer, 'projects') }, fx.context),
+      /symbolic|canonical|physical/i,
+    );
+
+    const existing = join(realContainer, 'existing');
+    mkdirSync(existing);
+    const existingProposal = {
+      kind: 'existing', existing_root: join(aliasContainer, 'existing'), project_name: 'Existing Alias',
+      project_goal: 'Reject an intermediate alias', agent_mode: 'single', controller: 'codex',
+      stage: 'verification', next_step: 'Use the physical root',
+    };
+    assert.throws(() => planActivation(existingProposal, fx.context), /symbolic|canonical|physical/i);
+
+    const fileAncestor = join(fx.home, 'not-a-directory');
+    writeFileSync(fileAncestor, 'file\n');
+    assert.throws(
+      () => planActivation({ ...fx.proposal, project_parent: join(fileAncestor, 'projects') }, fx.context),
+      /directory|ancestor/i,
+    );
+  } finally { fx.cleanup(); }
+});
+
+test('new activation never follows a planned-root alias into an external matching v3 project', () => {
+  const fx = fixture();
+  try {
+    const plan = planActivation(fx.proposal, fx.context);
+    const external = join(fx.home, 'external-matching-project');
+    mkdirSync(external);
+    initializeFromProposal(external, fx.proposal);
+    symlinkSync(external, plan.root);
+    assert.throws(
+      () => activateProject(plan, { confirmedPlanSha256: plan.plan_sha256 }, fx.context),
+      /symbolic|alias|collision|drift/i,
+    );
+    assert.equal(lstatSync(plan.root).isSymbolicLink(), true);
+    assert.equal(existsSync(join(external, '.taskmem', 'READY')), true);
+  } finally { fx.cleanup(); }
+});
+
 test('activation applies initialize validate fresh adapter resume and exact readback in order', () => {
   const fx = fixture();
   try {
@@ -169,6 +230,50 @@ test('incomplete cleanup preserves user content and reports the exact incomplete
     assert.deepEqual(result.incomplete_paths, [plan.root]);
     assert.equal(readFileSync(join(plan.root, 'user-owned.txt'), 'utf8'), 'preserve me\n');
   } finally { fx.cleanup(); }
+});
+
+test('cleanup preserves a matching replacement when the invocation-owned root was renamed', () => {
+  const fx = fixture();
+  const moved = join(fx.projects, 'invocation-owned-moved');
+  try {
+    const context = {
+      ...fx.context,
+      validateProject(root) {
+        renameSync(root, moved);
+        mkdirSync(root);
+        cpSync(join(moved, '.taskmem'), join(root, '.taskmem'), { recursive: true });
+        return { valid: false, schema: 'injected-root-replacement' };
+      },
+    };
+    const plan = planActivation(fx.proposal, context);
+    const result = activateProject(plan, { confirmedPlanSha256: plan.plan_sha256 }, context);
+    assert.equal(result.activation_complete, false);
+    assert.deepEqual(result.incomplete_paths, [plan.root]);
+    assert.equal(existsSync(join(plan.root, '.taskmem', 'READY')), true);
+    assert.equal(existsSync(join(moved, '.taskmem', 'READY')), true);
+  } finally { fx.cleanup(); }
+});
+
+test('cleanup uncertainty is exception-safe and preserves an unreadable owned root', () => {
+  const fx = fixture();
+  let plan;
+  try {
+    const context = {
+      ...fx.context,
+      validateProject(root) {
+        chmodSync(root, 0o000);
+        return { valid: false, schema: 'injected-unreadable-root' };
+      },
+    };
+    plan = planActivation(fx.proposal, context);
+    const result = activateProject(plan, { confirmedPlanSha256: plan.plan_sha256 }, context);
+    assert.equal(result.activation_complete, false);
+    assert.deepEqual(result.incomplete_paths, [plan.root]);
+    assert.match(result.error, /validation|cleanup|inspect|permission/i);
+  } finally {
+    if (plan && existsSync(plan.root)) chmodSync(plan.root, 0o700);
+    fx.cleanup();
+  }
 });
 
 test('existing activation uses only the explicit real root and never falls back to cwd', () => {

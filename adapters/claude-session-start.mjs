@@ -1,10 +1,13 @@
 #!/usr/bin/env node
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { recoveryEnvelope, resumeProject } from '../lib/core.mjs';
 
 function findProject(start) {
-  let current = resolve(start || process.cwd());
+  const supplied = resolve(start || process.cwd());
+  const entry = lstatSync(supplied);
+  if (entry.isSymbolicLink() || !entry.isDirectory()) return null;
+  let current = realpathSync(supplied);
   while (true) {
     if (existsSync(join(current, '.taskmem'))) return current;
     const parent = dirname(current);

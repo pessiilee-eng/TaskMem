@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const EXCLUDED_DIRECTORIES = new Set(['.git', '.taskmem', '.claude', 'node_modules']);
@@ -8,7 +8,10 @@ const MAX_CANDIDATES = 10_000;
 const MAX_NEWER = 5;
 
 function findProject(start) {
-  let current = resolve(start || process.cwd());
+  const supplied = resolve(start || process.cwd());
+  const entry = lstatSync(supplied);
+  if (entry.isSymbolicLink() || !entry.isDirectory()) return null;
+  let current = realpathSync(supplied);
   while (true) {
     if (existsSync(join(current, '.taskmem', 'STATE.md'))) return current;
     const parent = dirname(current);

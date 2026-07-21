@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -79,6 +79,43 @@ test('Claude SessionStart silently declines non-v3 and unsafe recovery data', ()
       assert.equal(result.stderr, '');
     }
   } finally { rmSync(parent, { recursive: true, force: true }); }
+});
+
+test('Claude hooks silently decline missing, file, symlinked, and dangling starting paths', () => {
+  const fx = project('Invalid Hook Starts');
+  try {
+    const runtime = portableRuntime(fx.parent);
+    const nested = join(fx.root, 'real nested');
+    const file = join(fx.root, 'start-is-a-file');
+    const alias = join(fx.root, 'start-is-an-alias');
+    const dangling = join(fx.root, 'start-is-dangling');
+    mkdirSync(nested);
+    writeFileSync(file, 'file\n');
+    symlinkSync(nested, alias);
+    symlinkSync(join(fx.root, 'missing-target'), dangling);
+    const missing = join(fx.root, 'missing-start');
+
+    const changed = join(fx.root, 'newer.txt');
+    writeFileSync(changed, 'changed\n');
+    const future = new Date(Date.now() + 5_000);
+    utimesSync(changed, future, future);
+
+    for (const start of [missing, file, alias, dangling]) {
+      const session = shell(runtime, 'claude-session-start', {
+        cwd: fx.root, env: { CLAUDE_PROJECT_DIR: start },
+      });
+      assert.equal(session.status, 0, session.stderr || session.stdout);
+      assert.equal(session.stdout, '', `SessionStart injected from invalid start ${start}`);
+      assert.equal(session.stderr, '');
+
+      const stop = shell(runtime, 'claude-stop-check', {
+        cwd: fx.root, env: { CLAUDE_PROJECT_DIR: start }, input: '{}',
+      });
+      assert.equal(stop.status, 0, stop.stderr || stop.stdout);
+      assert.equal(stop.stdout, '', `Stop blocked from invalid start ${start}`);
+      assert.equal(stop.stderr, '');
+    }
+  } finally { fx.cleanup(); }
 });
 
 test('Claude Stop preserves hostile filenames as JSON data and honors recursion guard', () => {
