@@ -9,6 +9,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -759,6 +760,61 @@ test('recovery preserves all evidence when an intermediate ancestor becomes an o
   }
 });
 
+test('plan rejects a pre-existing user_root directory alias before any transaction mutation', () => {
+  const fx = fixture();
+  const aliasRoot = `${fx.root}-alias`;
+  try {
+    symlinkSync(fx.root, aliasRoot, 'dir');
+    fx.plan.user_root = aliasRoot;
+    fx.plan.taskmem_home = join(aliasRoot, relative(fx.root, fx.taskmemHome));
+    for (const operation of fx.plan.operations) {
+      operation.target = join(aliasRoot, relative(fx.root, operation.target));
+      operation.precondition = descriptor(operation.target);
+    }
+    const controls = controlPaths(fx.plan.taskmem_home);
+    const controlledBefore = snapshot(fx.controlled);
+    const rootEntriesBefore = readdirSync(fx.root).sort();
+
+    assert.throws(() => applyTransaction(fx.plan), /user_root.*real directory|root.*symbolic link/i);
+    assert.deepEqual(snapshot(fx.controlled), controlledBefore);
+    assert.deepEqual(readdirSync(fx.root).sort(), rootEntriesBefore);
+    assert.equal(existsSync(controls.journal), false);
+    assert.equal(existsSync(controls.lock), false);
+  } finally {
+    rmSync(aliasRoot, { recursive: true, force: true });
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('recovery rejects a journal-bound user_root alias and preserves all evidence', () => {
+  const fx = fixture();
+  const realRoot = `${fx.root}-real`;
+  try {
+    const { controls, journal } = crashTransaction(fx);
+    renameSync(fx.root, realRoot);
+    symlinkSync(realRoot, fx.root, 'dir');
+    const journalBefore = readFileSync(controls.journal, 'utf8');
+    const backupBefore = snapshot([journal.backup_root]);
+    const artifacts = expectedPublishArtifacts(journal);
+    const artifactsBefore = snapshot(artifacts);
+    const targetsBefore = snapshot(fx.controlled);
+
+    assert.throws(
+      () => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }),
+      /user_root.*real directory|root.*symbolic link/i,
+    );
+    assert.equal(readFileSync(controls.journal, 'utf8'), journalBefore);
+    assert.deepEqual(snapshot([journal.backup_root]), backupBefore);
+    assert.deepEqual(snapshot(artifacts), artifactsBefore);
+    assert.deepEqual(snapshot(fx.controlled), targetsBefore);
+    assert.equal(lstatSync(fx.root).isSymbolicLink(), true);
+    assert.equal(existsSync(controls.lock), false);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+    rmSync(realRoot, { recursive: true, force: true });
+  }
+});
+
 test('a valid partially rolled-back journal resumes without false success or evidence deletion', () => {
   const fx = fixture();
   const before = snapshot(fx.controlled);
@@ -874,6 +930,100 @@ test('active removing-target rollback rejects same-type target drift before muta
     assert.deepEqual(snapshot(fx.controlled.filter(path => path !== launcher.path)), unrelatedBefore);
     assert.deepEqual(snapshot([interrupted.backup_root]), backupBefore);
     assert.deepEqual(snapshot(artifacts), artifactsBefore);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('rollback recovery resumes after physical nested manifest removal', () => {
+  const fx = fixture();
+  const before = snapshot(fx.controlled);
+  try {
+    const { controls } = crashTransaction(fx, 'after-manifest');
+    assert.throws(
+      () => recoverInterruptedTransaction(
+        { taskmemHome: fx.taskmemHome },
+        { rollbackCrashAt: 'after-rollback-target-remove-manifest' },
+      ),
+      /simulated process death/i,
+    );
+    const interrupted = JSON.parse(readFileSync(controls.journal, 'utf8'));
+    const runtime = interrupted.operations.find(operation => operation.id === 'runtime');
+    const manifest = interrupted.operations.find(operation => operation.id === 'manifest');
+    assert.equal(manifest.rollback_state, 'removing_target');
+    assert.equal(existsSync(manifest.path), false);
+    assert.notDeepEqual(descriptor(runtime.path), runtime.target_state);
+
+    const recovered = recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome });
+    assert.equal(recovered.action, 'rolled-back-interrupted-transaction');
+    assert.deepEqual(snapshot(fx.controlled), before);
+    assert.equal(existsSync(controls.journal), false);
+    assert.equal(existsSync(interrupted.backup_root), false);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('nested manifest removal still rejects unrelated runtime drift before mutation', () => {
+  const fx = fixture();
+  try {
+    const { controls } = crashTransaction(fx, 'after-manifest');
+    assert.throws(
+      () => recoverInterruptedTransaction(
+        { taskmemHome: fx.taskmemHome },
+        { rollbackCrashAt: 'after-rollback-target-remove-manifest' },
+      ),
+      /simulated process death/i,
+    );
+    const interrupted = JSON.parse(readFileSync(controls.journal, 'utf8'));
+    const runtime = interrupted.operations.find(operation => operation.id === 'runtime');
+    writeMode(join(runtime.path, 'runtime.mjs'), 'unrelated runtime drift\n', 0o644);
+    const targetsBefore = snapshot(fx.controlled);
+    const backupBefore = snapshot([interrupted.backup_root]);
+    const artifacts = expectedPublishArtifacts(interrupted);
+    const artifactsBefore = snapshot(artifacts);
+
+    assert.throws(
+      () => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }),
+      /rollback.*target.*drift|target.*state.*differs/i,
+    );
+    assert.deepEqual(snapshot(fx.controlled), targetsBefore);
+    assert.deepEqual(snapshot([interrupted.backup_root]), backupBefore);
+    assert.deepEqual(snapshot(artifacts), artifactsBefore);
+    assert.equal(existsSync(controls.journal), true);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('nested manifest removal rejects an absent runtime parent before evidence mutation', () => {
+  const fx = fixture();
+  try {
+    const { controls } = crashTransaction(fx, 'after-manifest');
+    assert.throws(
+      () => recoverInterruptedTransaction(
+        { taskmemHome: fx.taskmemHome },
+        { rollbackCrashAt: 'after-rollback-target-remove-manifest' },
+      ),
+      /simulated process death/i,
+    );
+    const interrupted = JSON.parse(readFileSync(controls.journal, 'utf8'));
+    const runtime = interrupted.operations.find(operation => operation.id === 'runtime');
+    rmSync(runtime.path, { recursive: true, force: true });
+    const operationsBefore = structuredClone(interrupted.operations);
+    const backupBefore = snapshot([interrupted.backup_root]);
+    const artifacts = expectedPublishArtifacts(interrupted);
+    const artifactsBefore = snapshot(artifacts);
+
+    assert.throws(
+      () => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }),
+      /rollback.*target.*drift|target.*state.*differs/i,
+    );
+    const preserved = JSON.parse(readFileSync(controls.journal, 'utf8'));
+    assert.deepEqual(preserved.operations, operationsBefore);
+    assert.deepEqual(snapshot([interrupted.backup_root]), backupBefore);
+    assert.deepEqual(snapshot(artifacts), artifactsBefore);
+    assert.equal(existsSync(runtime.path), false);
   } finally {
     rmSync(fx.root, { recursive: true, force: true });
   }
