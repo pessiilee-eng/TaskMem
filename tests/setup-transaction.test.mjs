@@ -2318,13 +2318,19 @@ test('descriptor chmod and close-boundary replacement preserve the replacement m
   const originalClose = fs.closeSync;
   const replacement = 'replacement after creator descriptor close\n';
   let replaced = false;
+  let injectingReplacement = false;
   fs.closeSync = (fd, ...args) => {
-    if (!replaced && descriptorOwnsPath(fd, controls.lock)) {
-      const result = originalClose(fd, ...args);
-      rmSync(controls.lock, { force: true });
-      writeMode(controls.lock, replacement, 0o640);
-      replaced = true;
-      return result;
+    if (!replaced && !injectingReplacement && descriptorOwnsPath(fd, controls.lock)) {
+      injectingReplacement = true;
+      try {
+        const result = originalClose(fd, ...args);
+        rmSync(controls.lock, { force: true });
+        writeMode(controls.lock, replacement, 0o640);
+        replaced = true;
+        return result;
+      } finally {
+        injectingReplacement = false;
+      }
     }
     return originalClose(fd, ...args);
   };
