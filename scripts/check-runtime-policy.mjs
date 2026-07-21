@@ -9,6 +9,7 @@ const runtimeExtensions = /\.(?:[cm]?js|sh)$/;
 const networkModules = '(?:node:)?(?:http|https|http2|net|tls|dgram|dns)(?:\/promises)?';
 const forbiddenCommands = new Set(['curl', 'wget', 'nc', 'ssh', 'scp', 'socat']);
 const commandToken = /[^\s;&|()<>="'`]+/g;
+const javascriptTokenGap = String.raw`(?:(?:\s+)|(?:\/\*[\s\S]*?\*\/)|(?:\/\/[^\r\n\u2028\u2029]*(?:\r\n|[\r\n\u2028\u2029]|$)))*`;
 
 function fail(message) { throw new Error(message); }
 
@@ -36,7 +37,7 @@ function archiveEntries(tarball) {
 
 function expandedLiterals(source) {
   let expanded = source;
-  const concatenated = /(['"])([^'"\\]*)\1\s*\+\s*(['"])([^'"\\]*)\3/g;
+  const concatenated = new RegExp(`(['"])([^'"\\\\]*)\\1${javascriptTokenGap}\\+${javascriptTokenGap}(['"])([^'"\\\\]*)\\3`, 'g');
   while (concatenated.test(expanded)) expanded = expanded.replace(concatenated, (_all, quote, left, _rightQuote, right) => `${quote}${left}${right}${quote}`);
   return expanded;
 }
@@ -85,20 +86,21 @@ function scanSource(path, source) {
     violations.push({ path, rule: 'javascript-escape-obfuscation', match: match[0] });
   }
   const checks = [
-    ['network-module', new RegExp(`(?:from\\s*|import\\s*(?:\\(\\s*)?|require\\s*\\(\\s*)['\"]${networkModules}['\"]`, 'g')],
-    ['network-global', /\b(?:fetch|WebSocket|EventSource)\b|globalThis\s*\[\s*['"](?:fetch|WebSocket|EventSource)['"]\s*\]/g],
+    ['network-module', new RegExp(`(?:from${javascriptTokenGap}|import${javascriptTokenGap}(?:\\(${javascriptTokenGap})?|require${javascriptTokenGap}\\(${javascriptTokenGap})['\"]${networkModules}['\"]`, 'g')],
+    ['network-global', new RegExp(`\\b(?:fetch|WebSocket|EventSource)\\b|globalThis${javascriptTokenGap}\\[${javascriptTokenGap}['"](?:fetch|WebSocket|EventSource)['"]${javascriptTokenGap}\\]`, 'g')],
     ['commonjs-loader-capability', /\brequire\b/g],
     ['module-loader-factory', /\bcreateRequire\b/g],
-    ['builtin-module-loader', /\b(?:process\s*\.\s*)?getBuiltinModule\b/g],
-    ['node-internal-binding', /\bprocess\s*\.\s*(?:binding|_linkedBinding|dlopen|mainModule)\b/g],
-    ['node-module-loader', /\b(?:Module|module)\s*\./g],
-    ['runtime-code-generation', /\b(?:eval|Function)\b|\.\s*constructor\b/g],
-    ['computed-capability-access', /\b(?:process|module|globalThis)\s*\[/g],
+    ['builtin-module-loader', new RegExp(`\\b(?:process${javascriptTokenGap}\\.${javascriptTokenGap})?getBuiltinModule\\b`, 'g')],
+    ['node-internal-binding', new RegExp(`\\bprocess${javascriptTokenGap}\\.${javascriptTokenGap}(?:binding|_linkedBinding|dlopen|mainModule)\\b`, 'g')],
+    ['node-module-loader', new RegExp(`\\b(?:Module|module)${javascriptTokenGap}\\.${javascriptTokenGap}`, 'g')],
+    ['runtime-code-generation', new RegExp(`\\b(?:eval|Function)\\b|\\.${javascriptTokenGap}constructor\\b`, 'g')],
+    ['computed-capability-access', new RegExp(`\\b(?:process|module|globalThis)${javascriptTokenGap}\\[`, 'g')],
   ];
   for (const [rule, pattern] of checks) {
     for (const match of expanded.matchAll(pattern)) violations.push({ path, rule, match: match[0] });
   }
-  for (const match of expanded.matchAll(/\b(import|require)\s*\(\s*([^\r\n)]*)\)/g)) {
+  const dynamicModuleCall = new RegExp(`\\b(import|require)${javascriptTokenGap}\\(${javascriptTokenGap}([\\s\\S]*?)\\)`, 'g');
+  for (const match of expanded.matchAll(dynamicModuleCall)) {
     const argument = match[2].trim();
     if (!/^(['"])[A-Za-z0-9_@./:-]+\1$/.test(argument)) {
       violations.push({ path, rule: 'dynamic-module-construction', match: match[0] });

@@ -143,6 +143,44 @@ for (const [family, spelling, args] of [
   }
 }
 
+for (const [label, source, rule, matchPrefix] of [
+  ['static import block-comment token gap', "import/* gap */'node:https';\n", 'network-module', 'import'],
+  ['static import line-comment token gap', "import// gap\n'node:https';\n", 'network-module', 'import'],
+  ['static from block-comment token gap', "import value from/* gap */'net';\n", 'network-module', 'from'],
+  ['static from line-comment token gap', "import value from// gap\u2028'net';\n", 'network-module', 'from'],
+  ['dynamic import literal block-comment token gap', "await import/* gap */(/* gap */'node:dns/promises');\n", 'network-module', 'import'],
+  ['dynamic import literal line-comment token gap', "await import// gap\r\n(// gap\r\n'node:dns/promises');\n", 'network-module', 'import'],
+  ['dynamic import construction block-comment token gap', "const prefix = 'node:'; const family = 'net'; await import/* gap */(/* gap */prefix + family);\n", 'dynamic-module-construction', 'import'],
+  ['dynamic import construction line-comment token gap', "const prefix = 'node:'; const family = 'net'; await import// gap\r(// gap\rprefix + family);\n", 'dynamic-module-construction', 'import'],
+  ['require literal block-comment token gap', "require/* gap */(/* gap */'http2');\n", 'network-module', 'require'],
+  ['require literal line-comment token gap', "require// gap\n(// gap\n'http2');\n", 'network-module', 'require'],
+  ['require construction block-comment token gap', "const prefix = 'node:'; const family = 'dns'; require/* gap */(/* gap */prefix + family);\n", 'dynamic-module-construction', 'require'],
+  ['require construction line-comment token gap', "const prefix = 'node:'; const family = 'dns'; require// gap\u2029(// gap\u2029prefix + family);\n", 'dynamic-module-construction', 'require'],
+  ['computed network global block-comment token gap', "globalThis/* gap */[/* gap */'fetch'/* gap */]('https://example.invalid');\n", 'network-global', 'globalThis'],
+  ['computed network global line-comment token gap', "globalThis// gap\u2028[// gap\u2028'EventSource'// gap\u2028];\n", 'network-global', 'globalThis'],
+  ['computed capability block-comment token gap', "process/* gap */[/* gap */key/* gap */];\n", 'computed-capability-access', 'process'],
+  ['computed capability line-comment token gap', "module// gap\u2029[// gap\u2029key// gap\u2029];\n", 'computed-capability-access', 'module'],
+  ['process loader block-comment token gap', "process/* gap */./* gap */getBuiltinModule('node:net');\n", 'builtin-module-loader', 'process'],
+  ['process loader line-comment token gap', "process// gap\n.// gap\ngetBuiltinModule('node:net');\n", 'builtin-module-loader', 'process'],
+  ['process binding block-comment token gap', "process/* gap */./* gap */binding('tcp_wrap');\n", 'node-internal-binding', 'process'],
+  ['process binding line-comment token gap', "process// gap\r.// gap\rbinding('tcp_wrap');\n", 'node-internal-binding', 'process'],
+  ['Module loader block-comment token gap', "Module/* gap */./* gap */_load('node:net');\n", 'node-module-loader', 'Module'],
+  ['module loader line-comment token gap', "module// gap\n.// gap\nrequire('node:net');\n", 'node-module-loader', 'module'],
+  ['constructor block-comment token gap', "value./* gap */constructor;\n", 'runtime-code-generation', '.'],
+  ['constructor line-comment token gap', "value.// gap\r\nconstructor;\n", 'runtime-code-generation', '.'],
+]) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === rule && item.match.startsWith(matchPrefix)), true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
 for (const [label, path, source] of [
   ['shell LF line continuation', 'adapters/bad.sh', '#!/bin/sh\ncu\\\nrl --fail https://example.invalid\n'],
   ['shell absolute LF line continuation', 'adapters/bad.sh', '#!/bin/sh\n/usr/bin/cu\\\nrl --fail https://example.invalid\n'],
