@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -115,6 +117,134 @@ test('two independent clean Git repositories reproduce identical tarball bytes a
   }
 });
 
+test('release builder appends exact relative paths to explicit and environment GitHub outputs', () => {
+  const temporary = mkdtempSync(join(tmpdir(), 'taskmem-builder-github-output-'));
+  try {
+    const project = join(temporary, 'project');
+    cleanSnapshot(project);
+    const projectBuilder = join(project, 'scripts', 'build-release-artifact.mjs');
+    const expected = [
+      'tarball=dist/taskmem-0.1.0.tgz',
+      'checksum=dist/taskmem-0.1.0.sha256',
+      'manifest=dist/taskmem-0.1.0.manifest.json',
+      '',
+    ].join('\n');
+
+    const explicit = join(temporary, 'explicit-output.txt');
+    writeFileSync(explicit, 'before=kept\n');
+    output(run(projectBuilder, ['--github-output', explicit], { cwd: project, env: { GITHUB_OUTPUT: '' } }));
+    assert.equal(readFileSync(explicit, 'utf8'), `before=kept\n${expected}`);
+
+    const fallback = join(temporary, 'fallback-output.txt');
+    writeFileSync(fallback, '');
+    output(run(projectBuilder, ['--github-output'], { cwd: project, env: { GITHUB_OUTPUT: fallback } }));
+    assert.equal(readFileSync(fallback, 'utf8'), expected);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test('release builder rejects malformed arguments and unsafe GitHub outputs before artifact mutation', () => {
+  const temporary = mkdtempSync(join(tmpdir(), 'taskmem-builder-invalid-args-'));
+  try {
+    const cases = [
+      { label: 'unknown argument', args: project => ['--destination', join(project, 'out'), '--unknown'], pattern: /unknown argument/i },
+      { label: 'missing destination operand', args: () => ['--destination'], pattern: /destination requires a path/i },
+      { label: 'duplicate destination', args: project => ['--destination', join(project, 'out'), '--destination', join(project, 'out')], pattern: /duplicate.*destination/i },
+      { label: 'missing GitHub output', args: project => ['--destination', join(project, 'out'), '--github-output'], pattern: /github-output requires/i },
+      { label: 'duplicate GitHub output', args: project => ['--destination', join(project, 'out'), '--github-output', join(project, 'one'), '--github-output', join(project, 'two')], pattern: /duplicate.*github-output/i },
+    ];
+    for (const item of cases) {
+      const project = join(temporary, item.label.replaceAll(' ', '-'));
+      cleanSnapshot(project);
+      const result = run(join(project, 'scripts', 'build-release-artifact.mjs'), item.args(project), {
+        cwd: project,
+        env: { GITHUB_OUTPUT: '' },
+      });
+      assert.notEqual(result.status, 0, item.label);
+      assert.match(result.stderr, item.pattern, item.label);
+      assert.equal(existsSync(join(project, 'dist')), false, item.label);
+      assert.equal(existsSync(join(project, 'out')), false, item.label);
+    }
+
+    const project = join(temporary, 'dangling-output');
+    cleanSnapshot(project);
+    const dangling = join(project, 'github-output');
+    symlinkSync(join(project, 'missing-output-target'), dangling);
+    const result = run(join(project, 'scripts', 'build-release-artifact.mjs'), ['--destination', join(project, 'out'), '--github-output'], {
+      cwd: project,
+      env: { GITHUB_OUTPUT: dangling },
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /regular file/i);
+    assert.equal(existsSync(join(project, 'out')), false);
+    assert.equal(lstatSync(dangling).isSymbolicLink(), true);
+    assert.equal(existsSync(join(project, 'missing-output-target')), false);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test('release builder preflights every final target before changing any prior output', () => {
+  const temporary = mkdtempSync(join(tmpdir(), 'taskmem-builder-preflight-'));
+  try {
+    for (const unsafe of ['checksum-directory', 'manifest-dangling-alias']) {
+      const destination = join(temporary, unsafe);
+      mkdirSync(destination);
+      const tarball = join(destination, 'taskmem-0.1.0.tgz');
+      const checksum = join(destination, 'taskmem-0.1.0.sha256');
+      const manifest = join(destination, 'taskmem-0.1.0.manifest.json');
+      writeFileSync(tarball, 'prior tarball\n');
+      writeFileSync(checksum, 'prior checksum\n');
+      writeFileSync(manifest, 'prior manifest\n');
+      if (unsafe === 'checksum-directory') {
+        rmSync(checksum);
+        mkdirSync(checksum);
+      } else {
+        rmSync(manifest);
+        symlinkSync(join(destination, 'missing-manifest'), manifest);
+      }
+
+      const result = run(builder, ['--destination', destination]);
+      assert.notEqual(result.status, 0, unsafe);
+      assert.equal(readFileSync(tarball, 'utf8'), 'prior tarball\n', unsafe);
+      if (unsafe === 'checksum-directory') assert.equal(readdirSync(checksum).length, 0, unsafe);
+      else assert.equal(readFileSync(checksum, 'utf8'), 'prior checksum\n', unsafe);
+      assert.equal(existsSync(join(destination, 'missing-manifest')), false, unsafe);
+    }
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test('release builder rolls back prior regular outputs when staged publication fails', () => {
+  const temporary = mkdtempSync(join(tmpdir(), 'taskmem-builder-publish-rollback-'));
+  try {
+    const destination = join(temporary, 'dist');
+    mkdirSync(destination);
+    const prior = new Map([
+      ['taskmem-0.1.0.tgz', Buffer.from('prior tarball\n')],
+      ['taskmem-0.1.0.sha256', Buffer.from('prior checksum\n')],
+      ['taskmem-0.1.0.manifest.json', Buffer.from('prior manifest\n')],
+    ]);
+    for (const [name, bytes] of prior) writeFileSync(join(destination, name), bytes);
+    const preserved = join(destination, '.taskmem-release-staging-user-data');
+    mkdirSync(preserved);
+    writeFileSync(join(preserved, 'sentinel'), 'keep\n');
+
+    const result = run(builder, ['--destination', destination], {
+      env: { TASKMEM_RELEASE_FAILPOINT: 'after-publish-checksum' },
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /after-publish-checksum/);
+    for (const [name, bytes] of prior) assert.deepEqual(readFileSync(join(destination, name)), bytes, name);
+    assert.equal(readFileSync(join(preserved, 'sentinel'), 'utf8'), 'keep\n');
+    assert.deepEqual(readdirSync(destination).filter(name => name.startsWith('.taskmem-release-staging-')), ['.taskmem-release-staging-user-data']);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
 test('checksum verifier rejects extra entries, escaping names, symlinks, wrong basenames, and mismatches', () => {
   const temporary = mkdtempSync(join(tmpdir(), 'taskmem-checksum-'));
   const checksum = join(temporary, 'taskmem-0.1.0.sha256');
@@ -216,7 +346,14 @@ for (const [label, content] of [
   ['personal path', 'private /Users/example/work\n'],
   ['internal workflow marker', 'artifact .agent-harness/state.yaml\n'],
   ['private key', '-----BEGIN PRIVATE KEY-----\n'],
+  ['encrypted PKCS8 private key', '-----BEGIN ENCRYPTED PRIVATE KEY-----\n'],
   ['bearer token', 'Authorization: Bearer secret-value\n'],
+  ['NPM_TOKEN assignment', 'NPM_TOKEN=synthetic-fixture-value\n'],
+  ['NODE_AUTH_TOKEN assignment', 'NODE_AUTH_TOKEN: synthetic-fixture-value\n'],
+  ['equivalent GitHub token assignment', 'github_token = "synthetic-fixture-value"\n'],
+  ['npm token shape', `npm_${'x'.repeat(36)}\n`],
+  ['GitHub classic token shape', `ghp_${'x'.repeat(36)}\n`],
+  ['GitHub fine-grained token shape', `github_pat_${'x'.repeat(24)}_${'y'.repeat(32)}\n`],
   ['scoped install', 'npm install @example/taskmem\n'],
   ['NUL-prefixed bearer and key material', '\0Authorization: Bearer hidden-secret\n-----BEGIN PRIVATE KEY-----\n'],
 ]) {

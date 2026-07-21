@@ -42,6 +42,10 @@ function expandedLiterals(source) {
 function scanSource(path, source) {
   const violations = [];
   const expanded = expandedLiterals(source);
+  const escapeSurface = expanded.replaceAll(String.raw`/[\u0000-\u001f\u007f]/u`, '');
+  for (const match of escapeSurface.matchAll(/\\(?:u(?:[0-9a-fA-F]{4}|\{[0-9a-fA-F]{1,6}\})|x[0-9a-fA-F]{2})/g)) {
+    violations.push({ path, rule: 'javascript-escape-obfuscation', match: match[0] });
+  }
   const checks = [
     ['network-module', new RegExp(`(?:from\\s*|import\\s*(?:\\(\\s*)?|require\\s*\\(\\s*)['\"]${networkModules}['\"]`, 'g')],
     ['network-global', /\b(?:fetch|WebSocket|EventSource)\b|globalThis\s*\[\s*['"](?:fetch|WebSocket|EventSource)['"]\s*\]/g],

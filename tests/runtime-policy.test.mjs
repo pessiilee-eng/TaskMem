@@ -57,7 +57,7 @@ test('runtime policy accepts offline runtime code and emits one JSON result', ()
   const fx = fixture({
     'package.json': '{"name":"fixture"}\n',
     'bin/cli.mjs': "import { readFileSync } from 'node:fs';\nreadFileSync('local');\n",
-    'lib/value.mjs': 'export const value = 1;\n',
+    'lib/value.mjs': "export const controlCharacters = /[\\u0000-\\u001f\\u007f]/u;\nexport const value = 1;\n",
   });
   try {
     const result = run(fx.tarball);
@@ -95,6 +95,12 @@ for (const [label, source] of [
   ['computed process access', "process[key];\n"],
   ['computed module access', "module[key];\n"],
   ['computed globalThis access', "globalThis[key];\n"],
+  ['Unicode-escaped network identifier', "globalThis.f\\u0065tch('https://example.invalid');\n"],
+  ['Unicode-escaped network property', "globalTh\\u0069s['f\\u0065tch']('https://example.invalid');\n"],
+  ['braced Unicode-escaped network property', "globalTh\\u{69}s['f\\u{65}tch']('https://example.invalid');\n"],
+  ['hex-escaped network property', "globalTh\\u0069s['f\\x65tch']('https://example.invalid');\n"],
+  ['Unicode-escaped require identifier', "r\\u0065quire('node:net');\n"],
+  ['Unicode-escaped builtin loader property', "process.g\\u0065tBuiltinModule('node:net');\n"],
 ]) {
   test(`runtime policy rejects ${label}`, () => {
     const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });

@@ -57,8 +57,9 @@ function inspectPrivacy(tarball, entries) {
   const patterns = [
     ['personal-home-path', /\/(?:Users|home)\/[A-Za-z0-9._-]+\//g],
     ['internal-workflow-marker', /(?:\.agent-harness\/|\.worktrees\/|docs\/superpowers\/|workflow-hub|M3-taskmem-core|new-home-renovation|TokenTracker)/g],
-    ['private-key-material', /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}/g],
-    ['bearer-or-token', /\bAuthorization\s*:\s*Bearer\s+\S+|\b(?:api[_-]?key|access[_-]?token|secret[_-]?token)\s*[:=]\s*['"]?[^\s'"]+/gi],
+    ['private-key-material', /-----BEGIN (?:(?:RSA|EC|OPENSSH|DSA|ENCRYPTED) )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}/g],
+    ['credential-token-shape', /\b(?:npm_[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g],
+    ['bearer-or-token', /\bAuthorization\s*:\s*Bearer\s+\S+|\b(?:npm[_-]?token|node[_-]?auth[_-]?token|github[_-]?token|gh[_-]?token|auth[_-]?token|private[_-]?token|client[_-]?secret|api[_-]?key|access[_-]?token|secret[_-]?token)\s*[:=]\s*['"]?[^\s'"]+/gi],
     ['scoped-npm-install', /\bnpm\s+(?:i|install|add)\s+@[-a-z0-9_.]+\/[a-z0-9_.-]+/gi],
   ];
   for (const entry of entries.filter(item => item.type === '-')) {
