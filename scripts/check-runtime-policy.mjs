@@ -41,13 +41,23 @@ function expandedLiterals(source) {
   return expanded;
 }
 
+function normalizeLiteralShellWords(surface) {
+  let normalized = surface;
+  let previous;
+  do {
+    previous = normalized;
+    normalized = normalized.replace(/\\([\\A-Za-z/"'])/g, '$1');
+  } while (normalized !== previous);
+  return normalized.replace(/\$(?=["'])/g, '').replace(/["']/g, '');
+}
+
 function commandViolations(path, source) {
   const surfaces = path.endsWith('.sh')
     ? [source]
     : [...expandedLiterals(source).matchAll(/(["'`])((?:\\.|(?!\1)[^\\\r\n])*)\1/g)].map(match => match[2]);
   const violations = [];
   for (const surface of surfaces) {
-    const commandSurface = path.endsWith('.sh') ? surface.replace(/\\(?=[A-Za-z])/g, '') : surface;
+    const commandSurface = normalizeLiteralShellWords(surface);
     for (const match of commandSurface.matchAll(commandToken)) {
       const token = match[0];
       const basename = token.slice(token.lastIndexOf('/') + 1);

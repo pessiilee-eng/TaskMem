@@ -57,8 +57,8 @@ test('runtime policy accepts offline runtime code and emits one JSON result', ()
   const fx = fixture({
     'package.json': '{"name":"fixture"}\n',
     'bin/cli.mjs': "import { readFileSync } from 'node:fs';\nreadFileSync('local');\n",
-    'lib/value.mjs': "export const controlCharacters = /[\\u0000-\\u001f\\u007f]/u;\nexport const value = 1;\n",
-    'adapters/session.sh': '#!/bin/sh\nexec /usr/bin/env node "${0%.sh}.mjs"\n',
+    'lib/value.mjs': "export const controlCharacters = /[\\u0000-\\u001f\\u007f]/u;\nexport const message = 'c\"ur\"led normally';\nexport const value = 1;\n",
+    'adapters/session.sh': '#!/bin/sh\nlabel=c"ur"led\nexec /usr/bin/env node "${0%.sh}.mjs"\n',
     'adapters/stop.sh': '#!/bin/sh\nexec /usr/bin/env node "${0%.sh}.mjs"\n',
   });
   try {
@@ -131,6 +131,8 @@ for (const [label, source] of [
   ['tilde-home curl command string', "exec('~/bin/curl --fail https://example.invalid');\n"],
   ['environment-home curl command string', "exec('$HOME/bin/curl --fail https://example.invalid');\n"],
   ['braced-home curl command string', "exec('${HOME}/bin/curl --fail https://example.invalid');\n"],
+  ['fixed backslash curl command string', "exec('c\\\\url --fail https://example.invalid');\n"],
+  ['fixed quoted-fragment curl command string', "exec('c\"ur\"l --fail https://example.invalid');\n"],
 ]) {
   test(`runtime policy rejects ${label}`, () => {
     const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
@@ -154,6 +156,11 @@ for (const [label, source] of [
   ['shell environment-home command', '#!/bin/sh\n$HOME/bin/curl --fail https://example.invalid\n'],
   ['shell braced-home command', '#!/bin/sh\n${HOME}/bin/curl --fail https://example.invalid\n'],
   ['shell quoted environment-home command', '#!/bin/sh\n"$HOME/bin/curl" --fail https://example.invalid\n'],
+  ['shell double-quoted fragment command', '#!/bin/sh\nc"ur"l --fail https://example.invalid\n'],
+  ['shell single-quoted fragment command', "#!/bin/sh\nc'ur'l --fail https://example.invalid\n"],
+  ['shell absolute quoted-fragment command', '#!/bin/sh\n/usr/bin/c"ur"l --fail https://example.invalid\n'],
+  ['shell ANSI-C quoted-fragment command', "#!/bin/sh\nc$'ur'l --fail https://example.invalid\n"],
+  ['shell locale quoted-fragment command', '#!/bin/sh\nc$"ur"l --fail https://example.invalid\n'],
   ['shell escaped curl name', '#!/bin/sh\nc\\url --fail https://example.invalid\n'],
   ['shell escaped wget name', '#!/bin/sh\nw\\get --quiet https://example.invalid\n'],
   ['shell escaped nc name', '#!/bin/sh\nn\\c -vz example.invalid 443\n'],
