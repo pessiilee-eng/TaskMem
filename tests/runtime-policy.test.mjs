@@ -686,6 +686,8 @@ for (const [label, path, source] of [
   ['JavaScript adjacent templates around a dollar string', 'lib/value.mjs', "const first = `alpha`;\nconst marker = '$';\nconst second = `beta`;\n"],
   ['JavaScript adjacent templates around separate dollar and quote strings', 'lib/value.mjs', "const first = `alpha`;\nconst marker = '$' + \"'\";\nconst second = `beta`;\n"],
   ['JavaScript benign embedded ANSI-C plain quote text', 'lib/value.mjs', "const label = `c$'urled' normally`;\n"],
+  ['JavaScript benign embedded lowercase Unicode ANSI-C-like text', 'lib/value.mjs', "const label = `c$'\\\\u-not-hex'rl normally`;\n"],
+  ['JavaScript benign embedded uppercase Unicode ANSI-C-like text', 'lib/value.mjs', "const label = `c$'\\\\U-not-hex'rl normally`;\n"],
   ['JavaScript benign export default regex backticks', 'lib/value.mjs', 'export default /`curled normally`/;\n'],
   ['JavaScript benign class extends regex backticks', 'lib/value.mjs', 'RegExp.prototype.Base = class {};\nclass Value extends /`curled normally`/.Base {}\nnew Value();\n'],
   ['JavaScript unsupported nested template', 'lib/value.mjs', "const value = `cu${`rl`} --version`;\n"],
@@ -728,6 +730,8 @@ for (const [label, path, source] of [
   ['JavaScript template ANSI-C octal literal', 'lib/bad.mjs', "exec(`$'c\\\\165rl' --fail https://example.invalid`);\n"],
   ['JavaScript template fragment-style ANSI-C hex literal', 'lib/bad.mjs', "exec(`c$'\\\\x75'rl --fail https://example.invalid`);\n"],
   ['JavaScript template fragment-style ANSI-C octal literal', 'lib/bad.mjs', "exec(`c$'\\\\165'rl --fail https://example.invalid`);\n"],
+  ['JavaScript template fragment-style ANSI-C lowercase Unicode literal', 'lib/bad.mjs', "exec(`c$'\\\\u75'rl --fail https://example.invalid`);\n"],
+  ['JavaScript template fragment-style ANSI-C uppercase Unicode literal', 'lib/bad.mjs', "exec(`c$'\\\\U00000075'rl --fail https://example.invalid`);\n"],
   ['shell ANSI-C hex literal', 'adapters/bad.sh', "#!/bin/sh\n$'c\\x75rl' --fail https://example.invalid\n"],
   ['shell ANSI-C octal literal', 'adapters/bad.sh', "#!/bin/sh\n$'c\\165rl' --fail https://example.invalid\n"],
 ]) {

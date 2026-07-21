@@ -19,6 +19,7 @@ const groupingPrefixKeywords = new Set([
 ]);
 const groupingExpressionEnding = /[A-Za-z0-9_$.)\]}"'`]/;
 const fixedTemplateExpression = new RegExp(`^${javascriptTokenGap}(['"])([^'"\\\\]*)\\1${javascriptTokenGap}$`);
+const ansiCNumericEscape = /\\{1,2}(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3})/;
 const javascriptSyntaxTimeoutMs = 2_000;
 const javascriptSyntaxMaxBuffer = 64 * 1024;
 const javascriptAnalysisMaxCharacters = 100_000;
@@ -337,7 +338,7 @@ function commandViolations(path, source) {
         obfuscatedOffsets.add(match.index + match[0].length - match[1].length);
       }
       for (const match of surface.value.matchAll(/\$'((?:\\.|[^'\\])*)'/g)) {
-        if (/\\{1,2}(?:x[0-9A-Fa-f]{2}|[0-7]{1,3})/.test(match[1])) obfuscatedOffsets.add(match.index);
+        if (ansiCNumericEscape.test(match[1])) obfuscatedOffsets.add(match.index);
       }
     }
     for (const offset of obfuscatedOffsets) {
