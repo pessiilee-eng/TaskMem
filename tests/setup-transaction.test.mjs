@@ -696,6 +696,69 @@ for (const [label, replaceRuntime] of [
   });
 }
 
+test('plan rejects an intermediate ancestor alias outside user_root before transaction mutation', () => {
+  const fx = fixture();
+  const outsideRoot = mkdtempSync(join(tmpdir(), 'taskmem-setup-outside-'));
+  const alias = join(fx.root, 'intermediate-alias');
+  const outsideParent = join(outsideRoot, 'parent');
+  const launcher = fx.plan.operations.find(operation => operation.id === 'launcher');
+  try {
+    mkdirSync(outsideParent, { recursive: true });
+    symlinkSync(outsideRoot, alias);
+    launcher.target = join(alias, 'parent', 'taskmem');
+    launcher.precondition = descriptor(launcher.target);
+    const outsideBefore = snapshot([outsideRoot]);
+    const controlledBefore = snapshot(fx.controlled);
+    const rootEntriesBefore = readdirSync(fx.root).sort();
+
+    assert.throws(() => applyTransaction(fx.plan), /ancestor.*alias|symbolic link/i);
+    assert.deepEqual(snapshot([outsideRoot]), outsideBefore);
+    assert.deepEqual(snapshot(fx.controlled), controlledBefore);
+    assert.deepEqual(readdirSync(fx.root).sort(), rootEntriesBefore);
+    assert.equal(existsSync(controlPaths(fx.taskmemHome).journal), false);
+    assert.equal(existsSync(controlPaths(fx.taskmemHome).lock), false);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+    rmSync(outsideRoot, { recursive: true, force: true });
+  }
+});
+
+test('recovery preserves all evidence when an intermediate ancestor becomes an outside alias', () => {
+  const fx = fixture();
+  const outsideRoot = mkdtempSync(join(tmpdir(), 'taskmem-recovery-outside-'));
+  const alias = join(fx.root, 'recover-alias');
+  const nestedParent = join(alias, 'parent');
+  const launcher = fx.plan.operations.find(operation => operation.id === 'launcher');
+  try {
+    writeMode(join(nestedParent, 'taskmem'), 'old nested launcher\n', 0o700);
+    launcher.target = join(nestedParent, 'taskmem');
+    launcher.precondition = descriptor(launcher.target);
+    const { controls, journal } = crashTransaction(fx);
+    const launcherEntry = journal.operations.find(operation => operation.id === 'launcher');
+
+    rmSync(alias, { recursive: true, force: true });
+    writeMode(join(outsideRoot, 'parent', 'taskmem'), 'new launcher\n', launcherEntry.mode);
+    symlinkSync(outsideRoot, alias);
+    const journalBefore = readFileSync(controls.journal, 'utf8');
+    const backupBefore = snapshot([journal.backup_root]);
+    const outsideBefore = snapshot([outsideRoot]);
+    const controlledBefore = snapshot(fx.controlled);
+
+    assert.throws(
+      () => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }),
+      /ancestor.*alias|symbolic link/i,
+    );
+    assert.equal(readFileSync(controls.journal, 'utf8'), journalBefore);
+    assert.deepEqual(snapshot([journal.backup_root]), backupBefore);
+    assert.deepEqual(snapshot([outsideRoot]), outsideBefore);
+    assert.deepEqual(snapshot(fx.controlled), controlledBefore);
+    assert.equal(lstatSync(alias).isSymbolicLink(), true);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+    rmSync(outsideRoot, { recursive: true, force: true });
+  }
+});
+
 test('a valid partially rolled-back journal resumes without false success or evidence deletion', () => {
   const fx = fixture();
   const before = snapshot(fx.controlled);
