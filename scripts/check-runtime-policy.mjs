@@ -329,9 +329,19 @@ function commandViolations(path, source) {
     ? [source, ...straightLineShellCommandWords(source)].map(value => ({ value, broadObfuscation: true }))
     : javascriptSurfaces.surfaces;
   for (const surface of surfaces) {
-    const obfuscation = surface.broadObfuscation ? /\$'/g : /(?:^|[\s;&|()<>=])(\$')/g;
-    for (const match of surface.value.matchAll(obfuscation)) {
-      violations.push({ path, rule: 'command-obfuscation', match: surface.broadObfuscation ? match[0] : match[1] });
+    const obfuscatedOffsets = new Set();
+    if (surface.broadObfuscation) {
+      for (const match of surface.value.matchAll(/\$'/g)) obfuscatedOffsets.add(match.index);
+    } else {
+      for (const match of surface.value.matchAll(/(?:^|[\s;&|()<>=])(\$')/g)) {
+        obfuscatedOffsets.add(match.index + match[0].length - match[1].length);
+      }
+      for (const match of surface.value.matchAll(/\$'((?:\\.|[^'\\])*)'/g)) {
+        if (/\\{1,2}(?:x[0-9A-Fa-f]{2}|[0-7]{1,3})/.test(match[1])) obfuscatedOffsets.add(match.index);
+      }
+    }
+    for (const offset of obfuscatedOffsets) {
+      violations.push({ path, rule: 'command-obfuscation', match: surface.value.slice(offset, offset + 2) });
     }
     const commandSurface = normalizeLiteralShellWords(surface.value);
     for (const match of commandSurface.matchAll(commandToken)) {
