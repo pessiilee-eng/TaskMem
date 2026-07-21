@@ -78,7 +78,7 @@ function preview(plan, io) {
 function readProposal(args) {
   const hasJson = typeof args['proposal-json'] === 'string';
   const hasFile = typeof args['proposal-file'] === 'string';
-  const hasOwnedFile = typeof args['consume-proposal-file'] === 'string';
+  const hasOwnedFile = Object.hasOwn(args, 'consume-proposal-file');
   if (hasOwnedFile) {
     throw new TaskmemError('--consume-proposal-file is disabled; use --proposal-file and let the proposal creator remove the file after activation');
   }

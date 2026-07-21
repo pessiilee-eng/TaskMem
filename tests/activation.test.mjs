@@ -452,6 +452,39 @@ test('activate CLI rejects --consume-proposal-file for valid input before activa
   } finally { fx.cleanup(); }
 });
 
+test('activate CLI rejects a bare --consume-proposal-file before using proposal JSON', async () => {
+  const fx = cliFixture();
+  try {
+    const plan = planActivation(fx.proposal, fx.context);
+    assert.notEqual(await runTaskmemCli([
+      'activate', '--proposal-json', JSON.stringify(fx.proposal), '--consume-proposal-file',
+      '--confirm-plan', plan.plan_sha256, '--json',
+    ], fx.io), 0);
+    assert.equal(fx.chunks.stdout, '');
+    assert.equal(existsSync(plan.root), false);
+    assert.match(fx.chunks.stderr, /--consume-proposal-file is disabled/i);
+    assert.match(fx.chunks.stderr, /--proposal-file/);
+  } finally { fx.cleanup(); }
+});
+
+test('activate CLI rejects a duplicate final bare --consume-proposal-file before using proposal JSON', async () => {
+  const fx = cliFixture();
+  try {
+    const plan = planActivation(fx.proposal, fx.context);
+    const unusedPath = join(fx.home, 'must-not-be-opened.json');
+    assert.notEqual(await runTaskmemCli([
+      'activate', '--proposal-json', JSON.stringify(fx.proposal),
+      '--consume-proposal-file', unusedPath, '--consume-proposal-file',
+      '--confirm-plan', plan.plan_sha256, '--json',
+    ], fx.io), 0);
+    assert.equal(fx.chunks.stdout, '');
+    assert.equal(existsSync(unusedPath), false);
+    assert.equal(existsSync(plan.root), false);
+    assert.match(fx.chunks.stderr, /--consume-proposal-file is disabled/i);
+    assert.match(fx.chunks.stderr, /--proposal-file/);
+  } finally { fx.cleanup(); }
+});
+
 test('activate CLI rejects --consume-proposal-file for malformed input without reading or changing it', async () => {
   const fx = cliFixture();
   try {
