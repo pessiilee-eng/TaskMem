@@ -18,7 +18,7 @@ const groupingPrefixKeywords = new Set([
   'instanceof', 'new', 'of', 'return', 'throw', 'typeof', 'void', 'yield',
 ]);
 const regexPrefixKeywords = new Set([
-  'await', 'case', 'default', 'delete', 'do', 'else', 'in', 'instanceof', 'new', 'of',
+  'await', 'case', 'default', 'delete', 'do', 'else', 'extends', 'in', 'instanceof', 'new', 'of',
   'return', 'throw', 'typeof', 'void', 'yield',
 ]);
 const controlHeaderKeywords = new Set(['if', 'while', 'for', 'with']);
