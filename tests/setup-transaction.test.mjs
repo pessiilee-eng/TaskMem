@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { applyTransaction, recoverInterruptedTransaction } from '../lib/setup-transaction.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -158,6 +158,18 @@ function controlPaths(taskmemHome) {
     lock: `${taskmemHome}.setup.lock`,
     journal: `${taskmemHome}.setup-journal.json`,
   };
+}
+
+function descriptorOwnsPath(fd, path) {
+  if (typeof fd !== 'number') return false;
+  try {
+    const openEntry = require('node:fs').fstatSync(fd);
+    const pathEntry = lstatSync(path);
+    return openEntry.isFile() && pathEntry.isFile()
+      && openEntry.dev === pathEntry.dev && openEntry.ino === pathEntry.ino;
+  } catch {
+    return false;
+  }
 }
 
 function containsPath(parent, child) {
@@ -2125,3 +2137,364 @@ for (const [label, arrange] of [
     }
   });
 }
+
+for (const [label, method, shouldInject] of [
+  ['write failure', 'writeFileSync', ([target]) => typeof target === 'number'],
+  ['close failure', 'closeSync', ([target], controls) => descriptorOwnsPath(target, controls.lock)],
+  ['chmod failure', 'fchmodSync', ([target], controls) => descriptorOwnsPath(target, controls.lock)],
+]) {
+  test(`lock acquisition cleans only its creator-owned lock after ${label}`, () => {
+    const fx = fixture();
+    const controls = controlPaths(fx.taskmemHome);
+    const before = snapshot([...fx.controlled, fx.staged]);
+    const fs = require('node:fs');
+    const original = fs[method];
+    const injected = new Error(`injected lock ${label}`);
+    let injectionCount = 0;
+    fs[method] = (...args) => {
+      if (injectionCount === 0 && shouldInject(args, controls)) {
+        injectionCount += 1;
+        throw injected;
+      }
+      return original(...args);
+    };
+    syncBuiltinESMExports();
+    try {
+      assert.throws(() => applyTransaction(fx.plan), error => error === injected);
+    } finally {
+      fs[method] = original;
+      syncBuiltinESMExports();
+    }
+    try {
+      assert.equal(injectionCount, 1);
+      assert.deepEqual(snapshot([...fx.controlled, fx.staged]), before);
+      assert.deepEqual(leafEvidence(controls.lock), { path: controls.lock, type: 'absent' });
+      assert.deepEqual(leafEvidence(controls.journal), { path: controls.journal, type: 'absent' });
+      assert.deepEqual(readdirSync(fx.root).filter(name => name.includes('setup-backups')), []);
+    } finally {
+      rmSync(fx.root, { recursive: true, force: true });
+    }
+  });
+}
+
+test('recovery reclaims a lock left by a real child death before journal publication', () => {
+  const fx = fixture();
+  const before = snapshot([...fx.controlled, fx.staged]);
+  try {
+    const { controls } = crashProcess(fx, 'after-lock-acquired');
+    const lock = JSON.parse(readFileSync(controls.lock, 'utf8'));
+    assert.equal(Number.isInteger(lock.pid) && lock.pid > 0, true);
+    assert.equal(lstatSync(controls.lock).mode & 0o777, 0o600);
+    assert.equal(existsSync(controls.journal), false);
+    assert.deepEqual(snapshot([...fx.controlled, fx.staged]), before);
+
+    const recovered = recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome });
+    assert.deepEqual(recovered, { ok: true, action: 'no-interrupted-transaction' });
+    assert.deepEqual(leafEvidence(controls.lock), { path: controls.lock, type: 'absent' });
+    assert.deepEqual(snapshot([...fx.controlled, fx.staged]), before);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('lock-only recovery reclaims an exact canonical dead-owner lock', () => {
+  const fx = fixture();
+  const controls = controlPaths(fx.taskmemHome);
+  try {
+    const child = spawnSync(process.execPath, ['-e', ''], { encoding: 'utf8' });
+    assert.equal(child.status, 0, child.stderr || child.stdout);
+    writeMode(controls.lock, `${JSON.stringify({ pid: child.pid })}\n`, 0o600);
+
+    const recovered = recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome });
+    assert.deepEqual(recovered, { ok: true, action: 'no-interrupted-transaction' });
+    assert.deepEqual(leafEvidence(controls.lock), { path: controls.lock, type: 'absent' });
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('lock-only recovery refuses and preserves an exact canonical live-owner lock', () => {
+  const fx = fixture();
+  const controls = controlPaths(fx.taskmemHome);
+  try {
+    writeMode(controls.lock, `${JSON.stringify({ pid: process.pid })}\n`, 0o600);
+    const before = leafEvidence(controls.lock);
+
+    assert.throws(
+      () => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }),
+      /lock.*already active|active.*lock/i,
+    );
+    assert.deepEqual(leafEvidence(controls.lock), before);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('creator cleanup preserves a replacement installed after its lock write fails', () => {
+  const fx = fixture();
+  const controls = controlPaths(fx.taskmemHome);
+  const fs = require('node:fs');
+  const originalWrite = fs.writeFileSync;
+  const replacement = 'replacement lock evidence\n';
+  let injected = false;
+  fs.writeFileSync = (target, ...args) => {
+    if (!injected && typeof target === 'number') {
+      injected = true;
+      fs.rmSync(controls.lock, { force: true });
+      originalWrite(controls.lock, replacement, { mode: 0o600 });
+      throw new Error('injected write failure after lock replacement');
+    }
+    return originalWrite(target, ...args);
+  };
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => applyTransaction(fx.plan), /injected write failure after lock replacement/);
+  } finally {
+    fs.writeFileSync = originalWrite;
+    syncBuiltinESMExports();
+  }
+  try {
+    assert.equal(injected, true);
+    assert.equal(readFileSync(controls.lock, 'utf8'), replacement);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('descriptor chmod and close-boundary replacement preserve the replacement mode exactly', () => {
+  const fx = fixture();
+  const controls = controlPaths(fx.taskmemHome);
+  const fs = require('node:fs');
+  const originalClose = fs.closeSync;
+  const replacement = 'replacement after creator descriptor close\n';
+  let replaced = false;
+  fs.closeSync = (fd, ...args) => {
+    if (!replaced && descriptorOwnsPath(fd, controls.lock)) {
+      const result = originalClose(fd, ...args);
+      rmSync(controls.lock, { force: true });
+      writeMode(controls.lock, replacement, 0o640);
+      replaced = true;
+      return result;
+    }
+    return originalClose(fd, ...args);
+  };
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => applyTransaction(fx.plan), /lock.*(changed|unsafe|identity|ownership)/i);
+  } finally {
+    fs.closeSync = originalClose;
+    syncBuiltinESMExports();
+  }
+  try {
+    assert.equal(replaced, true);
+    assert.deepEqual(leafEvidence(controls.lock), {
+      path: controls.lock,
+      type: 'file',
+      mode: 0o640,
+      bytes: Buffer.from(replacement).toString('base64'),
+    });
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('dead-owner reclaim preserves a replacement installed after canonical lock inspection', () => {
+  const fx = fixture();
+  const controls = controlPaths(fx.taskmemHome);
+  const child = spawnSync(process.execPath, ['-e', ''], { encoding: 'utf8' });
+  assert.equal(child.status, 0, child.stderr || child.stdout);
+  writeMode(controls.lock, `${JSON.stringify({ pid: child.pid })}\n`, 0o600);
+  const fs = require('node:fs');
+  const originalRead = fs.readFileSync;
+  const replacement = 'replacement lock evidence\n';
+  let replaced = false;
+  fs.readFileSync = (path, ...args) => {
+    const contents = originalRead(path, ...args);
+    if (!replaced && (path === controls.lock || typeof path === 'number')) {
+      replaced = true;
+      fs.rmSync(controls.lock, { force: true });
+      fs.writeFileSync(controls.lock, replacement, { mode: 0o600 });
+    }
+    return contents;
+  };
+  syncBuiltinESMExports();
+  try {
+    assert.throws(
+      () => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }),
+      /lock.*(changed|unsafe|identity)/i,
+    );
+  } finally {
+    fs.readFileSync = originalRead;
+    syncBuiltinESMExports();
+  }
+  try {
+    assert.equal(replaced, true);
+    assert.equal(readFileSync(controls.lock, 'utf8'), replacement);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('normal release preserves a replacement lock instead of unlinking a different identity', () => {
+  const fx = fixture();
+  const controls = controlPaths(fx.taskmemHome);
+  const replacement = 'replacement before normal release\n';
+  let replaced = false;
+  try {
+    assert.throws(
+      () => applyTransaction(fx.plan, {
+        doctor() {
+          rmSync(controls.lock, { force: true });
+          writeMode(controls.lock, replacement, 0o600);
+          replaced = true;
+        },
+      }),
+      /lock.*(changed|unsafe|identity|ownership)/i,
+    );
+    assert.equal(replaced, true);
+    assert.equal(readFileSync(controls.lock, 'utf8'), replacement);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('existing lock inspection refuses an alias swapped in after direct lstat', () => {
+  const fx = fixture();
+  const controls = controlPaths(fx.taskmemHome);
+  const target = join(fx.root, 'inspection-race-target');
+  writeMode(controls.lock, `${JSON.stringify({ pid: process.pid })}\n`, 0o600);
+  writeMode(target, `${JSON.stringify({ pid: process.pid })}\n`, 0o600);
+  const fs = require('node:fs');
+  const originalOpen = fs.openSync;
+  let swapped = false;
+  fs.openSync = (path, flags, ...args) => {
+    if (!swapped && path === controls.lock && typeof flags === 'number') {
+      rmSync(controls.lock, { force: true });
+      symlinkSync(target, controls.lock);
+      swapped = true;
+    }
+    return originalOpen(path, flags, ...args);
+  };
+  syncBuiltinESMExports();
+  try {
+    assert.throws(
+      () => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }),
+      /lock.*(unsafe|alias|symbolic|changed)/i,
+    );
+  } finally {
+    fs.openSync = originalOpen;
+    syncBuiltinESMExports();
+  }
+  try {
+    assert.equal(swapped, true);
+    assert.equal(lstatSync(controls.lock).isSymbolicLink(), true);
+    assert.equal(readlinkSync(controls.lock), target);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+const invalidLockCases = [
+  ['malformed JSON', ({ controls }) => {
+    writeMode(controls.lock, '{not-json\n', 0o600);
+    return [controls.lock];
+  }],
+  ['non-canonical schema', ({ controls }) => {
+    writeMode(controls.lock, `${JSON.stringify({ pid: process.pid, extra: true })}\n`, 0o600);
+    return [controls.lock];
+  }],
+  ['wrong mode', ({ controls }) => {
+    writeMode(controls.lock, `${JSON.stringify({ pid: process.pid })}\n`, 0o644);
+    return [controls.lock];
+  }],
+  ['directory', ({ controls }) => {
+    mkdirSync(controls.lock, { mode: 0o700 });
+    return [controls.lock];
+  }],
+  ['live alias', ({ fx, controls }) => {
+    const target = join(fx.root, 'live-lock-target');
+    writeMode(target, `${JSON.stringify({ pid: process.pid })}\n`, 0o600);
+    symlinkSync(target, controls.lock);
+    return [controls.lock, target];
+  }],
+  ['dangling alias', ({ fx, controls }) => {
+    const target = join(fx.root, 'missing-lock-target');
+    symlinkSync(target, controls.lock);
+    return [controls.lock, target];
+  }],
+  ['special entry', ({ controls, withJournal, cleanups }) => {
+    const made = spawnSync('mkfifo', [controls.lock], { encoding: 'utf8' });
+    assert.equal(made.status, 0, made.stderr || made.stdout);
+    if (withJournal) {
+      const writer = spawn(process.execPath, [
+        '-e',
+        "require('node:fs').writeFileSync(process.argv[1], '{not-json\\n')",
+        controls.lock,
+      ], { stdio: 'ignore' });
+      cleanups.push(() => writer.kill('SIGKILL'));
+    }
+    return [controls.lock];
+  }],
+];
+
+for (const withJournal of [false, true]) {
+  for (const [label, arrange] of invalidLockCases) {
+    test(`recovery refuses and preserves ${label} lock ${withJournal ? 'with' : 'without'} a journal`, () => {
+      const fx = fixture();
+      const controls = controlPaths(fx.taskmemHome);
+      const cleanups = [];
+      let journal = null;
+      try {
+        if (withJournal) {
+          ({ journal } = crashTransaction(fx));
+          rmSync(controls.lock, { force: true });
+        }
+        const evidencePaths = arrange({ fx, controls, withJournal, cleanups });
+        const evidenceBefore = evidencePaths.map(leafEvidence);
+        const targetsBefore = snapshot([...fx.controlled, fx.staged]);
+        const journalBefore = withJournal ? leafEvidence(controls.journal) : null;
+        const backupBefore = withJournal ? snapshot([journal.backup_root]) : null;
+        const artifactsBefore = withJournal ? expectedPublishArtifacts(journal).map(leafEvidence) : null;
+
+        assert.throws(
+          () => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }),
+          /lock.*(unsafe|invalid|canonical|regular|mode|alias|symbolic)/i,
+        );
+        assert.deepEqual(evidencePaths.map(leafEvidence), evidenceBefore);
+        assert.deepEqual(snapshot([...fx.controlled, fx.staged]), targetsBefore);
+        if (withJournal) {
+          assert.deepEqual(leafEvidence(controls.journal), journalBefore);
+          assert.deepEqual(snapshot([journal.backup_root]), backupBefore);
+          assert.deepEqual(expectedPublishArtifacts(journal).map(leafEvidence), artifactsBefore);
+        }
+      } finally {
+        for (const cleanup of cleanups) cleanup();
+        rmSync(fx.root, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+test('post-rename journal failure advances memory before a rollback crash publishes its successor', () => {
+  const fx = fixture();
+  const before = snapshot(fx.controlled);
+  try {
+    const { controls } = crashProcess(fx, {
+      failpoint: 'after-journal-rename-operation-started-runtime',
+      crashAt: 'after-journal-temp-rollback-removing-runtime',
+    });
+    const primary = JSON.parse(readFileSync(controls.journal, 'utf8'));
+    const journalTemp = `${controls.journal}.tmp-${primary.transaction_id}`;
+    const successor = JSON.parse(readFileSync(journalTemp, 'utf8'));
+    assert.equal(successor.generation, primary.generation + 1);
+
+    const recovered = recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome });
+    assert.equal(recovered.action, 'rolled-back-interrupted-transaction');
+    assert.deepEqual(snapshot(fx.controlled), before);
+    assert.equal(existsSync(controls.journal), false);
+    assert.equal(existsSync(journalTemp), false);
+    assert.equal(existsSync(controls.lock), false);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
