@@ -839,6 +839,46 @@ test('rollback recovery resumes after removing a reserved partial artifact', () 
   }
 });
 
+test('active removing-target rollback rejects same-type target drift before mutation', () => {
+  const fx = fixture();
+  try {
+    const { controls } = crashTransaction(fx);
+    assert.throws(
+      () => recoverInterruptedTransaction(
+        { taskmemHome: fx.taskmemHome },
+        { rollbackCrashAt: 'after-rollback-removing-launcher' },
+      ),
+      /simulated process death/i,
+    );
+    const interrupted = JSON.parse(readFileSync(controls.journal, 'utf8'));
+    const launcher = interrupted.operations.find(operation => operation.id === 'launcher');
+    assert.equal(launcher.rollback_state, 'removing_target');
+    assert.deepEqual(descriptor(launcher.path), launcher.target_state);
+
+    writeMode(launcher.path, 'untrusted same-type replacement\n', launcher.mode);
+    const targetBefore = snapshot([launcher.path]);
+    const unrelatedBefore = snapshot(fx.controlled.filter(path => path !== launcher.path));
+    const backupBefore = snapshot([interrupted.backup_root]);
+    const artifacts = expectedPublishArtifacts(interrupted);
+    const artifactsBefore = snapshot(artifacts);
+    const operationsBefore = structuredClone(interrupted.operations);
+
+    assert.throws(
+      () => recoverInterruptedTransaction({ taskmemHome: fx.taskmemHome }),
+      /rollback.*target.*drift|target.*state.*differs/i,
+    );
+    const preserved = JSON.parse(readFileSync(controls.journal, 'utf8'));
+    assert.deepEqual(preserved.operations, operationsBefore);
+    assert.match(preserved.errors.at(-1)?.message || '', /rollback.*target.*drift|target.*state.*differs/i);
+    assert.deepEqual(snapshot([launcher.path]), targetBefore);
+    assert.deepEqual(snapshot(fx.controlled.filter(path => path !== launcher.path)), unrelatedBefore);
+    assert.deepEqual(snapshot([interrupted.backup_root]), backupBefore);
+    assert.deepEqual(snapshot(artifacts), artifactsBefore);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
 test('rollback recovery resumes after copying an existing target snapshot', () => {
   const fx = fixture();
   const before = snapshot(fx.controlled);
