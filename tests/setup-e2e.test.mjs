@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { spawn, spawnSync } from 'node:child_process';
 import { applyRecoveryPlan, applySetupPlan, applyUninstallPlan, buildRecoveryPlan, buildSetupPlan, buildUninstallPlan, doctorTaskmem, recoverInterruptedUninstall } from '../lib/setup.mjs';
 
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -36,6 +37,38 @@ function crashWithOwnedSetupStage(fx) {
   const stages = readdirSync(fx.home).filter(name => name.includes('.setup-stage-'));
   assert.equal(stages.length, 1);
   return realpathSync(join(fx.home, stages[0]));
+}
+
+async function pauseWithOwnedSetupStage(fx) {
+  const moduleUrl = new URL('../lib/setup.mjs', import.meta.url).href;
+  const payload = JSON.stringify({ args: fx.args, context: fx.context });
+  const source = `const api = await import(${JSON.stringify(moduleUrl)}); const value = JSON.parse(process.argv[1]); const plan = api.buildSetupPlan(value.args, value.context); api.applySetupPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, { ...value.context, onSetupEvent(label) { if (label === 'stage-ready') { process.stdout.write('STAGE_READY\\n'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); } } });`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', source, payload], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let stderr = '';
+  child.stderr.on('data', chunk => { stderr += chunk; });
+  await new Promise((resolve, reject) => {
+    let stdout = '';
+    const timeout = setTimeout(() => reject(new Error(`live setup did not pause: ${stderr}`)), 5000);
+    child.stdout.on('data', chunk => {
+      stdout += chunk;
+      if (!stdout.includes('STAGE_READY')) return;
+      clearTimeout(timeout);
+      resolve();
+    });
+    child.once('exit', (code, signal) => {
+      clearTimeout(timeout);
+      reject(new Error(`live setup exited before pause: code=${code} signal=${signal} ${stderr}`));
+    });
+  });
+  const stages = readdirSync(fx.home).filter(name => name.includes('.setup-stage-'));
+  assert.equal(stages.length, 1);
+  return { child, stage: realpathSync(join(fx.home, stages[0])) };
+}
+
+async function killPausedChild(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  child.kill('SIGKILL');
+  await once(child, 'exit');
 }
 
 test('setup is repeatable, doctor is ready, and uninstall preserves unrelated and project state', () => {
@@ -90,6 +123,171 @@ function installedFixture() {
   const plan = buildSetupPlan(fx.args, fx.context);
   applySetupPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, fx.context);
   return fx;
+}
+
+test('confirmed recovery refuses a paused stage whose canonical owner PID is live', async () => {
+  const fx = fixture();
+  let paused;
+  try {
+    paused = await pauseWithOwnedSetupStage(fx);
+    const previewContext = {
+      ...fx.context,
+      pidProbe() { throw Object.assign(new Error('definitely absent during preview'), { code: 'ESRCH' }); },
+    };
+    const plan = buildRecoveryPlan(fx.args, previewContext);
+    assert.throws(
+      () => applyRecoveryPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, fx.context),
+      /stage.*owner.*live|live.*stage/i,
+    );
+    assert.equal(existsSync(paused.stage), true);
+    assert.equal(existsSync(join(fx.home, '.taskmem')), false);
+  } finally {
+    if (paused) await killPausedChild(paused.child);
+    fx.cleanup();
+  }
+});
+
+for (const code of ['EPERM', 'EACCES', 'EIO']) {
+  test(`setup stage owner probe ${code} fails closed and preserves evidence`, () => {
+    const fx = fixture();
+    try {
+      const stage = crashWithOwnedSetupStage(fx);
+      let probes = 0;
+      assert.throws(() => buildRecoveryPlan(fx.args, {
+        ...fx.context,
+        pidProbe() {
+          probes += 1;
+          throw Object.assign(new Error(`injected ${code}`), { code });
+        },
+      }), /stage.*owner.*live|liveness|permission|probe/i);
+      assert.equal(probes, 1);
+      assert.equal(existsSync(stage), true);
+    } finally { fx.cleanup(); }
+  });
+}
+
+test('definitely dead setup stage owner remains confirmation-recoverable through the injected probe', () => {
+  const fx = fixture();
+  try {
+    const stage = crashWithOwnedSetupStage(fx);
+    let probes = 0;
+    const context = {
+      ...fx.context,
+      pidProbe() {
+        probes += 1;
+        throw Object.assign(new Error('definitely absent'), { code: 'ESRCH' });
+      },
+    };
+    const plan = buildRecoveryPlan(fx.args, context);
+    assert.ok(probes > 0);
+    assert.equal(applyRecoveryPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, context).recovered, true);
+    assert.equal(existsSync(stage), false);
+    assert.ok(probes >= 3);
+  } finally { fx.cleanup(); }
+});
+
+test('stage-only process death is a structured setup interruption in doctor', () => {
+  const fx = fixture();
+  try {
+    const stage = crashWithOwnedSetupStage(fx);
+    const diagnosis = doctorTaskmem(fx.args, fx.context);
+    assert.equal(diagnosis.kind, 'taskmem.doctor');
+    assert.equal(diagnosis.ok, false);
+    assert.equal(diagnosis.interruption, 'setup');
+    assert.equal(diagnosis.runtime, 'interrupted');
+    assert.equal(existsSync(stage), true);
+  } finally { fx.cleanup(); }
+});
+
+test('stage-only evidence blocks fresh direct setup planning and application', () => {
+  const fx = fixture();
+  try {
+    const preStagePlan = buildSetupPlan(fx.args, fx.context);
+    const stage = crashWithOwnedSetupStage(fx);
+    assert.throws(() => buildSetupPlan(fx.args, fx.context), /stage|interrupted.*setup|recovery/i);
+    assert.throws(
+      () => applySetupPlan(preStagePlan, { confirmedPlanSha256: preStagePlan.plan_sha256 }, fx.context),
+      /stage|interrupted.*setup|recovery/i,
+    );
+    assert.equal(existsSync(stage), true);
+    assert.equal(existsSync(join(fx.home, '.taskmem')), false);
+  } finally { fx.cleanup(); }
+});
+
+test('stage-only evidence blocks fresh direct uninstall planning and application', () => {
+  const fx = installedFixture();
+  try {
+    const preStagePlan = buildUninstallPlan(fx.args, fx.context);
+    const stage = crashWithOwnedSetupStage(fx);
+    assert.throws(() => buildUninstallPlan(fx.args, fx.context), /stage|interrupted.*setup|recovery/i);
+    assert.throws(
+      () => applyUninstallPlan(preStagePlan, { confirmedPlanSha256: preStagePlan.plan_sha256 }, fx.context),
+      /stage|interrupted.*setup|recovery/i,
+    );
+    assert.equal(existsSync(stage), true);
+    assert.equal(existsSync(join(fx.home, '.taskmem')), true);
+  } finally { fx.cleanup(); }
+});
+
+test('unsafe stage-shaped evidence is reported by doctor and preserved by direct lifecycle gates', () => {
+  const fx = installedFixture();
+  try {
+    const stage = crashWithOwnedSetupStage(fx);
+    const metadata = join(stage, '.taskmem-setup-stage.json');
+    writeFileSync(metadata, '{malformed\n');
+    const diagnosis = doctorTaskmem(fx.args, fx.context);
+    assert.equal(diagnosis.kind, 'taskmem.doctor');
+    assert.equal(diagnosis.interruption, 'setup');
+    assert.throws(() => buildSetupPlan(fx.args, fx.context), /stage|interrupted.*setup|recovery/i);
+    assert.throws(() => buildUninstallPlan(fx.args, fx.context), /stage|interrupted.*setup|recovery/i);
+    assert.equal(readFileSync(metadata, 'utf8'), '{malformed\n');
+  } finally { fx.cleanup(); }
+});
+
+test('forged outside-home uninstall plan performs zero writes before complete model recomputation', () => {
+  const fx = installedFixture();
+  const outsideParent = join(tmpdir(), `taskmem-outside-uninstall-${process.pid}-${Date.now().toString(36)}`);
+  try {
+    const plan = buildUninstallPlan(fx.args, fx.context);
+    const forged = reboundPlan({ ...plan, taskmem_home: join(outsideParent, '.taskmem') });
+    const homeBefore = readdirSync(fx.home).sort();
+    const agentsBefore = readFileSync(fx.agents);
+    assert.equal(existsSync(outsideParent), false);
+    assert.throws(
+      () => applyUninstallPlan(forged, { confirmedPlanSha256: forged.plan_sha256 }, fx.context),
+      /outside.*home|managed.*manifest|current uninstall plan|refus/i,
+    );
+    assert.equal(existsSync(outsideParent), false);
+    assert.deepEqual(readdirSync(fx.home).sort(), homeBefore);
+    assert.deepEqual(readFileSync(fx.agents), agentsBefore);
+    assert.equal(existsSync(join(fx.home, '.taskmem')), true);
+  } finally {
+    rmSync(outsideParent, { recursive: true, force: true });
+    fx.cleanup();
+  }
+});
+
+for (const invalidKind of ['dangling-alias', 'malformed']) {
+  test(`doctor ignores ${invalidKind} and non-directory PATH members while judging the installed launcher`, () => {
+    const fx = installedFixture();
+    try {
+      const nonDirectory = join(fx.home, 'path-regular-file');
+      writeFileSync(nonDirectory, 'not a PATH directory\n');
+      let invalid;
+      if (invalidKind === 'dangling-alias') {
+        invalid = join(fx.home, 'dangling-path-member');
+        symlinkSync(join(fx.home, 'missing-path-target'), invalid);
+      } else invalid = '\0malformed-path-member';
+      const context = {
+        ...fx.context,
+        env: { ...fx.context.env, PATH: `${invalid}:${nonDirectory}:${join(fx.home, '.local', 'bin')}` },
+      };
+      const diagnosis = doctorTaskmem(fx.args, context);
+      assert.equal(diagnosis.kind, 'taskmem.doctor');
+      assert.equal(diagnosis.ok, true);
+      assert.equal(diagnosis.launcher, 'healthy');
+    } finally { fx.cleanup(); }
+  });
 }
 
 test('uninstall rejects digest mismatch and target drift without mutation', () => {
@@ -195,6 +393,13 @@ function reboundJournal(journal) {
   delete copy.binding_sha256;
   journal.binding_sha256 = `sha256:${createHash('sha256').update(JSON.stringify(sorted(copy))).digest('hex')}`;
   return journal;
+}
+
+function reboundPlan(plan) {
+  const copy = structuredClone(plan);
+  delete copy.plan_sha256;
+  plan.plan_sha256 = `sha256:${createHash('sha256').update(JSON.stringify(sorted(copy))).digest('hex')}`;
+  return plan;
 }
 
 for (const crashAt of ['after-provider', 'after-launcher', 'after-runtime']) {
