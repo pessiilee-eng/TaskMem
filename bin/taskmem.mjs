@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { closeSync, constants as fsConstants, existsSync, fstatSync, lstatSync, openSync, readFileSync, unlinkSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, runCli, TaskmemError } from '../lib/core.mjs';
 import { activateProject, planActivation } from '../lib/activation.mjs';
@@ -11,6 +11,7 @@ const coreOperations = new Map([
   ['init', 'init'], ['validate', 'validate'], ['resume', 'resume'], ['log', 'log'], ['checkpoint', 'log'],
   ['handoff', 'handoff'], ['transfer-controller', 'transfer-controller'],
 ]);
+const PROPOSAL_FILE_BYTE_LIMIT = 65_536;
 
 export function processIo() {
   return {
@@ -74,44 +75,86 @@ function preview(plan, io) {
   io.stderr.write(`${lines.join('\n')}\n`);
 }
 
+function privateProposalDirectory(path) {
+  const directory = dirname(path);
+  const filesystemRoot = parse(directory).root;
+  const parts = relative(filesystemRoot, directory).split(sep).filter(Boolean);
+  let current = filesystemRoot;
+  let entry = lstatSync(current);
+  for (const part of parts) {
+    current = join(current, part);
+    entry = lstatSync(current);
+    if (entry.isSymbolicLink()) throw new TaskmemError(`Owned proposal directory has a symbolic-link path component: ${current}`);
+    if (!entry.isDirectory()) throw new TaskmemError(`Owned proposal directory has a non-directory path component: ${current}`);
+  }
+  const uid = process.getuid?.();
+  if (uid === undefined || entry.uid !== uid || (entry.mode & 0o777) !== 0o700) {
+    throw new TaskmemError('Owned proposal directory must be private, owned by the current user, and mode 0700');
+  }
+  return { path: directory, dev: entry.dev, ino: entry.ino, uid };
+}
+
+function assertProposalIdentity(entry, expected, label) {
+  if (!entry.isFile() || entry.dev !== expected.dev || entry.ino !== expected.ino
+    || entry.uid !== expected.uid || (entry.mode & 0o777) !== 0o600) {
+    throw new TaskmemError(`${label} changed identity before secure consumption`);
+  }
+}
+
 function readProposal(args) {
   const hasJson = typeof args['proposal-json'] === 'string';
   const hasFile = typeof args['proposal-file'] === 'string';
-  if (hasJson === hasFile) throw new TaskmemError('Activate requires exactly one of --proposal-json or --proposal-file');
+  const hasOwnedFile = typeof args['consume-proposal-file'] === 'string';
+  if (Number(hasJson) + Number(hasFile) + Number(hasOwnedFile) !== 1) {
+    throw new TaskmemError('Activate requires exactly one of --proposal-json, --proposal-file, or --consume-proposal-file');
+  }
   if (hasJson) {
-    try { return { proposal: JSON.parse(args['proposal-json']), cleanup: null }; }
+    try { return { proposal: JSON.parse(args['proposal-json']), consume: null }; }
     catch { throw new TaskmemError('--proposal-json must contain valid JSON'); }
   }
 
-  const path = resolve(args['proposal-file']);
+  const path = resolve(hasOwnedFile ? args['consume-proposal-file'] : args['proposal-file']);
+  let parent = null;
+  if (hasOwnedFile) {
+    try { parent = privateProposalDirectory(path); }
+    catch (error) {
+      if (error instanceof TaskmemError) throw error;
+      throw new TaskmemError(`Cannot validate owned proposal directory: ${error.message}`);
+    }
+  }
   let fd;
   try { fd = openSync(path, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0)); }
   catch (error) { throw new TaskmemError(`Cannot securely open proposal file: ${error.message}`); }
-  let identity;
   try {
-    identity = fstatSync(fd);
+    const identity = fstatSync(fd);
     if (!identity.isFile()) throw new TaskmemError('Proposal file must be a regular file');
     if ((identity.mode & 0o777) !== 0o600) throw new TaskmemError('Proposal file permissions must be exactly 0600');
-    const cleanup = () => {
-      let current;
-      try { current = lstatSync(path); }
-      catch (error) {
-        if (error?.code === 'ENOENT') return;
-        throw error;
-      }
-      if (current.isSymbolicLink() || current.dev !== identity.dev || current.ino !== identity.ino) {
-        throw new TaskmemError('Proposal file changed before secure cleanup');
-      }
-      unlinkSync(path);
-    };
+    const uid = process.getuid?.();
+    if (uid === undefined || identity.uid !== uid) throw new TaskmemError('Proposal file must be owned by the current user');
+    if (identity.size > PROPOSAL_FILE_BYTE_LIMIT) {
+      throw new TaskmemError(`Proposal file exceeds the ${PROPOSAL_FILE_BYTE_LIMIT}-byte limit`);
+    }
     const raw = readFileSync(fd, 'utf8');
     let proposal;
     try { proposal = JSON.parse(raw); }
-    catch {
-      cleanup();
-      throw new TaskmemError('Proposal file must contain valid JSON');
-    }
-    return { proposal, cleanup };
+    catch { throw new TaskmemError('Proposal file must contain valid JSON'); }
+    const expected = { dev: identity.dev, ino: identity.ino, uid: identity.uid };
+    const consume = !hasOwnedFile ? null : () => {
+      let currentParent;
+      try { currentParent = privateProposalDirectory(path); }
+      catch (error) { throw new TaskmemError(`Owned proposal directory changed before secure consumption: ${error.message}`); }
+      if (currentParent.dev !== parent.dev || currentParent.ino !== parent.ino || currentParent.uid !== parent.uid) {
+        throw new TaskmemError('Owned proposal directory changed identity before secure consumption');
+      }
+      let currentFd;
+      try { currentFd = openSync(path, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0)); }
+      catch (error) { throw new TaskmemError(`Owned proposal file changed before secure consumption: ${error.message}`); }
+      try {
+        assertProposalIdentity(fstatSync(currentFd), expected, 'Owned proposal file');
+        unlinkSync(path);
+      } finally { closeSync(currentFd); }
+    };
+    return { proposal, consume };
   } finally { closeSync(fd); }
 }
 
@@ -150,14 +193,17 @@ export async function runTaskmemCli(argv, io = processIo()) {
     let incomplete = false;
     if (command === 'activate') {
       const source = readProposal(args);
-      try {
-        const plan = planActivation(source.proposal, context);
-        if (args['dry-run']) result = plan;
-        else {
-          result = activateProject(plan, { confirmedPlanSha256: await confirmed(plan, args, io) }, context);
-          incomplete = result.activation_complete !== true;
+      const plan = planActivation(source.proposal, context);
+      if (args['dry-run']) result = plan;
+      else {
+        const confirmedPlanSha256 = await confirmed(plan, args, io);
+        if (confirmedPlanSha256 !== plan.plan_sha256) {
+          throw new TaskmemError('Activation confirmation digest does not match the current plan');
         }
-      } finally { source.cleanup?.(); }
+        source.consume?.();
+        result = activateProject(plan, { confirmedPlanSha256 }, context);
+        incomplete = result.activation_complete !== true;
+      }
     } else if (command === 'install') result = installTaskmem(args, context.env);
     else if (command === 'setup') {
       const common = { ...args, env: context.env, home: context.home || context.env.HOME, recoveryTypeHint: 'setup' };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +35,13 @@ function shell(runtime, name, options = {}) {
     env: { ...process.env, TASKMEM_HOME: runtime, ...(options.env || {}) },
     input: options.input,
     timeout: 2_000,
+  });
+}
+
+function hermes(root, sessionId, env = {}) {
+  const payload = sessionId === undefined ? { cwd: root } : { session_id: sessionId, cwd: root };
+  return spawnSync(process.execPath, [join(packageRoot, 'adapters', 'hermes-first-turn.mjs')], {
+    encoding: 'utf8', input: JSON.stringify(payload), env: { ...process.env, ...env }, timeout: 2_000,
   });
 }
 
@@ -147,15 +154,9 @@ test('Claude Stop preserves hostile filenames as JSON data and honors recursion 
 test('Hermes uses a restricted hash-only fallback marker once per session', () => {
   const fx = project('Hermes Secret Project', 'hermes');
   try {
-    const badRuntime = join(fx.parent, 'configured runtime is a file');
     const fallback = join(fx.parent, 'restricted tmp');
-    writeFileSync(badRuntime, 'not a directory\n');
     mkdirSync(fallback);
-    const input = JSON.stringify({ session_id: 'private-session-id', cwd: fx.root });
-    const env = { ...process.env, TASKMEM_RUNTIME_DIR: badRuntime, TMPDIR: fallback };
-    const run = () => spawnSync(process.execPath, [join(packageRoot, 'adapters', 'hermes-first-turn.mjs')], {
-      encoding: 'utf8', input, env,
-    });
+    const run = () => hermes(fx.root, 'private-session-id', { TASKMEM_RUNTIME_DIR: '', TMPDIR: fallback });
     const first = run();
     assert.equal(first.status, 0, first.stderr || first.stdout);
     assert.match(JSON.parse(first.stdout).context, /Hermes Secret Project/);
@@ -165,9 +166,89 @@ test('Hermes uses a restricted hash-only fallback marker once per session', () =
 
     const runtimeDirectories = readdirSync(fallback, { withFileTypes: true }).filter(entry => entry.isDirectory());
     assert.equal(runtimeDirectories.length, 1);
-    const markers = readdirSync(join(fallback, runtimeDirectories[0].name));
+    const runtime = join(fallback, runtimeDirectories[0].name);
+    const runtimeEntry = lstatSync(runtime);
+    assert.equal(runtimeEntry.mode & 0o777, 0o700);
+    assert.equal(runtimeEntry.uid, process.getuid());
+    const markers = readdirSync(runtime);
     assert.equal(markers.length, 1);
     assert.match(markers[0], /^[a-f0-9]{64}$/);
     assert.doesNotMatch(`${runtimeDirectories[0].name}/${markers[0]}`, /Secret|Project|private-session/i);
+    const marker = join(runtime, markers[0]);
+    const markerEntry = lstatSync(marker);
+    assert.equal(markerEntry.mode & 0o777, 0o600);
+    assert.equal(markerEntry.uid, process.getuid());
+    assert.equal(readFileSync(marker, 'utf8'), '');
+  } finally { fx.cleanup(); }
+});
+
+test('Hermes missing and invalid session IDs are silent and never suppress a later valid project', () => {
+  const firstProject = project('Hermes Missing Session', 'hermes');
+  const secondProject = project('Hermes Later Project', 'hermes');
+  try {
+    const runtime = join(firstProject.parent, 'private runtime');
+    mkdirSync(runtime, { mode: 0o700 });
+    const env = { TASKMEM_RUNTIME_DIR: realpathSync(runtime) };
+    for (const sessionId of [undefined, '', 'contains space', 'line\nbreak', 'x'.repeat(257), { object: true }]) {
+      const result = hermes(firstProject.root, sessionId, env);
+      assert.equal(result.status, 0, result.stderr || result.stdout);
+      assert.equal(result.stdout, '');
+      assert.equal(result.stderr, '');
+    }
+    assert.deepEqual(readdirSync(runtime), []);
+
+    const valid = hermes(secondProject.root, 'valid-session-1', env);
+    assert.equal(valid.status, 0, valid.stderr || valid.stdout);
+    assert.match(JSON.parse(valid.stdout).context, /Hermes Later Project/);
+    assert.equal(readdirSync(runtime).length, 1);
+  } finally {
+    firstProject.cleanup();
+    secondProject.cleanup();
+  }
+});
+
+test('Hermes rejects insecure, wrong-owner-or-mode, and symlink runtime directories without fallback', () => {
+  const fx = project('Hermes Runtime Safety', 'hermes');
+  try {
+    const fallback = join(fx.parent, 'fallback must remain unused');
+    mkdirSync(fallback);
+    const insecure = join(fx.parent, 'insecure runtime');
+    mkdirSync(insecure, { mode: 0o700 });
+    chmodSync(insecure, 0o755);
+    const privateTarget = join(fx.parent, 'private target');
+    const alias = join(fx.parent, 'runtime alias');
+    mkdirSync(privateTarget, { mode: 0o700 });
+    symlinkSync(privateTarget, alias);
+
+    for (const [name, runtime] of [['wrong-owner-or-mode', insecure], ['symlink', alias], ['system-owned', realpathSync('/tmp')]]) {
+      const result = hermes(fx.root, `runtime-${name}`, { TASKMEM_RUNTIME_DIR: runtime, TMPDIR: fallback });
+      assert.equal(result.status, 0, result.stderr || result.stdout);
+      assert.equal(result.stdout, '', name);
+      assert.equal(result.stderr, '', name);
+    }
+    assert.deepEqual(readdirSync(fallback), []);
+    assert.deepEqual(readdirSync(privateTarget), []);
+  } finally { fx.cleanup(); }
+});
+
+test('Hermes creates no marker until the recovery envelope is valid', () => {
+  const fx = project('Hermes Envelope Ordering', 'hermes');
+  try {
+    const runtime = join(fx.parent, 'private runtime');
+    mkdirSync(runtime, { mode: 0o700 });
+    const physicalRuntime = realpathSync(runtime);
+    const statePath = join(fx.root, '.taskmem', 'STATE.md');
+    const original = readFileSync(statePath, 'utf8');
+    writeFileSync(statePath, original.replace(/^project_goal:.*$/m, `project_goal: "${'x'.repeat(5_000)}"`));
+    const rejected = hermes(fx.root, 'envelope-ordering', { TASKMEM_RUNTIME_DIR: physicalRuntime });
+    assert.equal(rejected.status, 0, rejected.stderr || rejected.stdout);
+    assert.equal(rejected.stdout, '');
+    assert.deepEqual(readdirSync(runtime), []);
+
+    writeFileSync(statePath, original);
+    const accepted = hermes(fx.root, 'envelope-ordering', { TASKMEM_RUNTIME_DIR: physicalRuntime });
+    assert.equal(accepted.status, 0, accepted.stderr || accepted.stdout);
+    assert.match(JSON.parse(accepted.stdout).context, /Hermes Envelope Ordering/);
+    assert.equal(readdirSync(runtime).length, 1);
   } finally { fx.cleanup(); }
 });
