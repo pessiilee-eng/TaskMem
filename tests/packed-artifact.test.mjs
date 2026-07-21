@@ -1,0 +1,200 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const builder = join(root, 'scripts', 'build-release-artifact.mjs');
+const checksumVerifier = join(root, 'scripts', 'verify-checksum.mjs');
+const artifactVerifier = join(root, 'scripts', 'verify-packed-artifact.mjs');
+
+function run(script, args = [], options = {}) {
+  return spawnSync(process.execPath, [script, ...args], {
+    cwd: options.cwd || root,
+    encoding: 'utf8',
+    env: { ...process.env, ...(options.env || {}) },
+  });
+}
+
+function command(executable, args = [], options = {}) {
+  return spawnSync(executable, args, {
+    cwd: options.cwd || root,
+    encoding: 'utf8',
+    env: { ...process.env, ...(options.env || {}) },
+  });
+}
+
+function output(result) {
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  return JSON.parse(result.stdout);
+}
+
+function cleanSnapshot(destination) {
+  mkdirSync(destination, { recursive: true });
+  const listed = command('git', ['ls-files', '--cached', '--others', '--exclude-standard']);
+  assert.equal(listed.status, 0, listed.stderr || listed.stdout);
+  for (const file of listed.stdout.split('\n').filter(Boolean)) {
+    const source = join(root, file);
+    const target = join(destination, file);
+    mkdirSync(dirname(target), { recursive: true });
+    cpSync(source, target, { recursive: true, preserveTimestamps: true });
+  }
+  for (const args of [
+    ['init'],
+    ['add', '.'],
+    ['-c', 'user.name=taskmem-test', '-c', 'user.email=taskmem-test@example.invalid', 'commit', '-m', 'snapshot'],
+  ]) {
+    const result = command('git', args, { cwd: destination });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+  }
+  assert.equal(command('git', ['status', '--short'], { cwd: destination }).stdout, '');
+}
+
+test('release builder emits the frozen artifact, checksum, and sorted manifest', () => {
+  const temporary = mkdtempSync(join(tmpdir(), 'taskmem-builder-'));
+  try {
+    const destination = join(temporary, 'dist');
+    const built = output(run(builder, ['--destination', destination]));
+    assert.equal(built.kind, 'taskmem.release-artifact');
+    assert.equal(built.package, 'taskmem');
+    assert.equal(built.version, '0.1.0');
+    assert.equal(built.tarball, join(destination, 'taskmem-0.1.0.tgz'));
+    assert.match(built.sha256, /^[a-f0-9]{64}$/);
+    assert.equal(built.runtime_dependencies, 0);
+    assert.equal(built.lifecycle_mutations, 0);
+    assert.ok(built.files.length > 0);
+    assert.deepEqual(built.files, [...built.files].sort((a, b) => a.path.localeCompare(b.path)));
+    for (const entry of built.files) {
+      assert.deepEqual(Object.keys(entry).sort(), ['mode', 'path', 'size']);
+      assert.match(entry.path, /^package\//);
+      assert.equal(Number.isInteger(entry.size), true);
+      assert.match(entry.mode, /^0[0-7]{3}$/);
+    }
+
+    const checksumPath = join(destination, 'taskmem-0.1.0.sha256');
+    const manifestPath = join(destination, 'taskmem-0.1.0.manifest.json');
+    assert.equal(readFileSync(checksumPath, 'utf8'), `${built.sha256}  taskmem-0.1.0.tgz\n`);
+    assert.deepEqual(JSON.parse(readFileSync(manifestPath, 'utf8')), built);
+    const verified = output(run(checksumVerifier, [checksumPath]));
+    assert.deepEqual(verified, {
+      kind: 'taskmem.checksum-verification',
+      ok: true,
+      algorithm: 'sha256',
+      file: 'taskmem-0.1.0.tgz',
+      sha256: built.sha256,
+    });
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test('two independent clean Git repositories reproduce identical tarball bytes and manifests', () => {
+  const temporary = mkdtempSync(join(tmpdir(), 'taskmem-reproducible-'));
+  try {
+    const first = join(temporary, 'first');
+    const second = join(temporary, 'second');
+    cleanSnapshot(first);
+    cleanSnapshot(second);
+    const firstResult = output(run(join(first, 'scripts', 'build-release-artifact.mjs'), [], { cwd: first }));
+    const secondResult = output(run(join(second, 'scripts', 'build-release-artifact.mjs'), [], { cwd: second }));
+    assert.equal(firstResult.sha256, secondResult.sha256);
+    assert.deepEqual(firstResult.files, secondResult.files);
+    assert.deepEqual(
+      readFileSync(join(first, 'dist', 'taskmem-0.1.0.tgz')),
+      readFileSync(join(second, 'dist', 'taskmem-0.1.0.tgz')),
+    );
+    assert.equal(
+      readFileSync(join(first, 'dist', 'taskmem-0.1.0.manifest.json'), 'utf8'),
+      readFileSync(join(second, 'dist', 'taskmem-0.1.0.manifest.json'), 'utf8'),
+    );
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test('checksum verifier rejects extra entries, escaping names, symlinks, wrong basenames, and mismatches', () => {
+  const temporary = mkdtempSync(join(tmpdir(), 'taskmem-checksum-'));
+  const checksum = join(temporary, 'taskmem-0.1.0.sha256');
+  const tarball = join(temporary, 'taskmem-0.1.0.tgz');
+  try {
+    writeFileSync(tarball, 'artifact');
+    const invalid = [
+      `${'0'.repeat(64)}  taskmem-0.1.0.tgz\n${'0'.repeat(64)}  second.tgz\n`,
+      `${'0'.repeat(64)}  ../taskmem-0.1.0.tgz\n`,
+      `${'0'.repeat(64)}  wrong-name.tgz\n`,
+      `${'0'.repeat(64)}  taskmem-0.1.0.tgz\n`,
+    ];
+    for (const line of invalid) {
+      writeFileSync(checksum, line);
+      assert.notEqual(run(checksumVerifier, [checksum]).status, 0, line);
+    }
+    rmSync(tarball);
+    writeFileSync(join(temporary, 'outside.tgz'), 'artifact');
+    symlinkSync(join(temporary, 'outside.tgz'), tarball);
+    writeFileSync(checksum, `${'0'.repeat(64)}  taskmem-0.1.0.tgz\n`);
+    assert.notEqual(run(checksumVerifier, [checksum]).status, 0);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test('packed artifact verifier exercises the isolated public journey and preserves configuration', () => {
+  const temporary = mkdtempSync(join(tmpdir(), 'taskmem-packed-journey-'));
+  try {
+    const destination = join(temporary, 'dist');
+    const built = output(run(builder, ['--destination', destination]));
+    const verified = output(run(artifactVerifier, [built.tarball]));
+    assert.equal(verified.kind, 'taskmem.packed-artifact-verification');
+    assert.equal(verified.ok, true);
+    assert.equal(verified.package, 'taskmem@0.1.0');
+    assert.equal(verified.normal_install.inert, true);
+    assert.equal(verified.ignore_scripts_install.ok, true);
+    assert.equal(verified.journey.setup, true);
+    assert.equal(verified.journey.activation, true);
+    assert.equal(verified.journey.fresh_process_resume, true);
+    assert.equal(verified.journey.controller_transfer, true);
+    assert.equal(verified.journey.second_adapter_resume, true);
+    assert.deepEqual(verified.journey.hermes, {
+      before_native_approval: 'configured_pending_consent',
+      before_ready: false,
+      after_native_approval: 'healthy',
+      after_ready: true,
+      taskmem_wrote_approval: false,
+    });
+    assert.equal(verified.journey.doctor, true);
+    assert.equal(verified.journey.uninstall, true);
+    assert.equal(verified.journey.configuration_restored, true);
+    assert.equal(verified.privacy.violations.length, 0);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+for (const [label, content] of [
+  ['personal path', 'private /Users/example/work\n'],
+  ['internal workflow marker', 'artifact .agent-harness/state.yaml\n'],
+  ['private key', '-----BEGIN PRIVATE KEY-----\n'],
+  ['bearer token', 'Authorization: Bearer secret-value\n'],
+  ['scoped install', 'npm install @example/taskmem\n'],
+]) {
+  test(`packed artifact privacy scan rejects ${label}`, () => {
+    const temporary = mkdtempSync(join(tmpdir(), 'taskmem-packed-private-'));
+    const packageRoot = join(temporary, 'package');
+    mkdirSync(packageRoot);
+    writeFileSync(join(packageRoot, 'package.json'), '{"name":"taskmem","version":"0.1.0"}\n');
+    writeFileSync(join(packageRoot, 'README.md'), content);
+    const tarball = join(temporary, 'taskmem-0.1.0.tgz');
+    const packed = spawnSync('tar', ['-czf', tarball, '-C', temporary, 'package'], { encoding: 'utf8' });
+    assert.equal(packed.status, 0, packed.stderr || packed.stdout);
+    try {
+      const result = run(artifactVerifier, ['--privacy-only', tarball]);
+      assert.notEqual(result.status, 0);
+      const report = JSON.parse(result.stdout);
+      assert.equal(report.ok, false);
+      assert.equal(report.privacy.violations.length > 0, true);
+    } finally { rmSync(temporary, { recursive: true, force: true }); }
+  });
+}

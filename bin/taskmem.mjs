@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { closeSync, constants as fsConstants, existsSync, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs';
+import { closeSync, constants as fsConstants, existsSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, runCli, TaskmemError } from '../lib/core.mjs';
@@ -12,6 +12,7 @@ const coreOperations = new Map([
   ['handoff', 'handoff'], ['transfer-controller', 'transfer-controller'],
 ]);
 const PROPOSAL_FILE_BYTE_LIMIT = 65_536;
+const packageMetadata = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'));
 
 export function processIo() {
   return {
@@ -175,7 +176,7 @@ export async function runTaskmemCli(argv, io = processIo()) {
         else if (recovery) result = applyRecoveryPlan(plan, { confirmedPlanSha256: await confirmed(plan, args, io) }, context);
         else result = applyUninstallPlan(plan, { confirmedPlanSha256: await confirmed(plan, args, io) }, context);
       }
-    } else if (command === '--version' || command === 'version') result = '0.1.0';
+    } else if (command === '--version' || command === 'version') result = packageMetadata.version;
     else if (command === 'help' || command === '--help') {
       result = 'Usage: taskmem <init|validate|resume|checkpoint|handoff|transfer-controller|activate|install|setup|doctor|uninstall> [options]';
     } else throw new TaskmemError(`Unknown command: ${command}`);
@@ -184,7 +185,7 @@ export async function runTaskmemCli(argv, io = processIo()) {
   } catch (error) { return writeError(io, error, args.json); }
 }
 
-const direct = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const direct = process.argv[1] && realpathSync.native(resolve(process.argv[1])) === realpathSync.native(fileURLToPath(import.meta.url));
 if (direct) {
   const code = await runTaskmemCli(process.argv.slice(2));
   if (code) process.exitCode = code;

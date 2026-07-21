@@ -1,12 +1,13 @@
 {
-  "name": "@pessiilee-eng/taskmem",
+  "name": "taskmem",
   "version": "0.1.0",
-  "description": "Portable, transactional project memory for coding agents.",
+  "description": "Resume coding-agent projects without re-explaining the work.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
     "node": ">=20"
   },
+  "packageManager": "npm@11.12.1",
   "bin": {
     "taskmem": "./bin/taskmem.mjs",
     "taskmem-init": "./bin/taskmem-init.mjs",

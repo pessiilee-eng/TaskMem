@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
+import { existsSync, lstatSync } from 'node:fs';
+import { isAbsolute, posix, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const runtimePrefixes = ['package/bin/', 'package/lib/', 'package/adapters/'];
+const runtimeExtensions = /\.(?:[cm]?js|mjs)$/;
+const networkModules = '(?:node:)?(?:http|https|http2|net|tls|dgram|dns)(?:\/promises)?';
+
+function fail(message) { throw new Error(message); }
+
+function tar(tarball, operation, entries = []) {
+  const result = spawnSync('tar', [operation, tarball, ...(entries.length ? ['--', ...entries] : [])], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  if (result.status !== 0) fail(result.stderr || result.stdout || 'Unable to inspect tarball');
+  return result.stdout;
+}
+
+function archiveEntries(tarball) {
+  const names = tar(tarball, '-tzf').split('\n').filter(Boolean);
+  const verbose = tar(tarball, '-tvzf').split('\n').filter(Boolean);
+  if (names.length !== verbose.length) fail('Tarball entry listing is ambiguous');
+  return names.map((name, index) => {
+    if (name.startsWith('/') || isAbsolute(name) || name.includes('\\')) fail(`Unsafe tarball path: ${name}`);
+    const normalized = posix.normalize(name).replace(/\/$/, '');
+    if (normalized !== name.replace(/\/$/, '')) fail(`Unsafe tarball path: ${name}`);
+    if (!name.startsWith('package/') && name !== 'package') fail(`Tarball entry is outside package/: ${name}`);
+    if (name.split('/').includes('..')) fail(`Unsafe tarball path: ${name}`);
+    const type = verbose[index][0];
+    if (!['-', 'd'].includes(type)) fail(`Tarball contains a non-regular entry: ${name}`);
+    return { name, type };
+  });
+}
+
+function expandedLiterals(source) {
+  let expanded = source;
+  const concatenated = /(['"])([^'"\\]*)\1\s*\+\s*(['"])([^'"\\]*)\3/g;
+  while (concatenated.test(expanded)) expanded = expanded.replace(concatenated, (_all, quote, left, _rightQuote, right) => `${quote}${left}${right}${quote}`);
+  return expanded;
+}
+
+function scanSource(path, source) {
+  const violations = [];
+  const expanded = expandedLiterals(source);
+  const checks = [
+    ['network-module', new RegExp(`(?:from\\s*|import\\s*(?:\\(\\s*)?|require\\s*\\(\\s*)['\"]${networkModules}['\"]`, 'g')],
+    ['network-global', /\b(?:fetch|WebSocket|EventSource)\b|globalThis\s*\[\s*['"](?:fetch|WebSocket|EventSource)['"]\s*\]/g],
+    ['network-command', /['"](?:\/(?:usr\/)?bin\/)?(?:curl|wget|nc|ssh|scp|socat)['"]/g],
+  ];
+  for (const [rule, pattern] of checks) {
+    for (const match of expanded.matchAll(pattern)) violations.push({ path, rule, match: match[0] });
+  }
+  return violations;
+}
+
+export function checkRuntimePolicy(tarballPath) {
+  const tarball = resolve(tarballPath);
+  if (!existsSync(tarball)) fail(`Tarball does not exist: ${tarball}`);
+  const entry = lstatSync(tarball);
+  if (entry.isSymbolicLink() || !entry.isFile()) fail(`Tarball must be a regular file: ${tarball}`);
+  const entries = archiveEntries(tarball);
+  const runtime = entries.filter(item => item.type === '-' && runtimePrefixes.some(prefix => item.name.startsWith(prefix)) && runtimeExtensions.test(item.name));
+  const violations = [];
+  for (const item of runtime) {
+    const extracted = tar(tarball, '-xOzf', [item.name]);
+    violations.push(...scanSource(item.name, extracted));
+  }
+  return { kind: 'taskmem.runtime-policy', ok: violations.length === 0, tarball, scanned_files: runtime.length, violations };
+}
+
+if (resolve(process.argv[1] || '') === fileURLToPath(import.meta.url)) {
+  try {
+    if (process.argv.length !== 3) fail('Usage: check-runtime-policy.mjs <artifact.tgz>');
+    const result = checkRuntimePolicy(process.argv[2]);
+    process.stdout.write(`${JSON.stringify(result)}\n`);
+    if (!result.ok) process.exitCode = 1;
+  } catch (error) { process.stderr.write(`${error.message}\n`); process.exitCode = 1; }
+}

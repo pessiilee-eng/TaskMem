@@ -21,6 +21,7 @@ import * as core from '../lib/core.mjs';
 
 const candidate = dirname(dirname(fileURLToPath(import.meta.url)));
 const packageJson = JSON.parse(readFileSync(join(candidate, 'package.json'), 'utf8'));
+const packageLock = JSON.parse(readFileSync(join(candidate, 'package-lock.json'), 'utf8'));
 const cli = join(candidate, 'bin', 'taskmem.mjs');
 
 function run(args, env = {}) {
@@ -36,48 +37,40 @@ function json(result) {
   return JSON.parse(result.stdout);
 }
 
-function candidateFiles(root = candidate) {
-  const files = [];
-  for (const name of readdirSync(root).sort()) {
-    if (root === candidate && ['.agent-harness', '.git', '.taskmem', 'node_modules'].includes(name)) continue;
-    const path = join(root, name);
-    const entry = lstatSync(path);
-    if (entry.isDirectory()) files.push(...candidateFiles(path));
-    else if (entry.isFile()) files.push(path);
-  }
-  return files;
-}
-
 test('package metadata is public, Apache-2.0, explicit, and inert on npm install', () => {
-  assert.equal(packageJson.name, '@pessiilee-eng/taskmem');
+  assert.equal(packageJson.name, 'taskmem');
   assert.equal(packageJson.version, '0.1.0');
+  assert.equal(packageJson.description, 'Resume coding-agent projects without re-explaining the work.');
   assert.equal(packageJson.license, 'Apache-2.0');
+  assert.deepEqual(packageJson.engines, { node: '>=20' });
+  assert.equal(packageJson.packageManager, 'npm@11.12.1');
   assert.notEqual(packageJson.private, true);
   assert.equal(packageJson.bin.taskmem, './bin/taskmem.mjs');
   assert.equal(packageJson.scripts.test, 'node tests/run.mjs && node --test tests/*.test.mjs');
-  assert.equal(packageJson.scripts.postinstall, undefined);
+  for (const dependencyField of ['dependencies', 'peerDependencies', 'optionalDependencies', 'bundledDependencies', 'bundleDependencies']) {
+    assert.equal(packageJson[dependencyField], undefined, `${dependencyField} must be absent`);
+  }
+  for (const lifecycle of ['preinstall', 'install', 'postinstall', 'prepare', 'prepack', 'postpack']) {
+    assert.equal(packageJson.scripts[lifecycle], undefined, `${lifecycle} must be absent`);
+  }
   assert.equal(existsSync(join(candidate, 'LICENSE')), true);
   assert.equal(existsSync(join(candidate, '.gitignore')), true);
+  assert.equal(packageLock.name, 'taskmem');
+  assert.equal(packageLock.version, '0.1.0');
+  assert.deepEqual(Object.keys(packageLock.packages), ['']);
 });
 
-test('the complete candidate contains no personal paths, internal project markers, or key material', () => {
-  const files = candidateFiles();
-  const privateMarkers = [
-    ['', 'Users', ''].join('/'),
-    ['workflow', 'hub'].join('-'),
-    ['M3', 'taskmem', 'core'].join('-'),
-    ['new', 'home', 'renovation'].join('-'),
-    ['Token', 'Tracker'].join(''),
-  ];
-  const secretPatterns = [
-    /BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY/,
-    /AKIA[0-9A-Z]{16}/,
-    /codex:\/\/[0-9a-f]{8}-[0-9a-f-]{27,}/i,
-  ];
-  for (const file of files) {
-    const text = readFileSync(file, 'utf8');
-    for (const marker of privateMarkers) assert.equal(text.includes(marker), false, `${file} contains ${marker}`);
-    for (const pattern of secretPatterns) assert.doesNotMatch(text, pattern, `${file} contains ${pattern}`);
+test('CLI version and current installer identity derive from package metadata', () => {
+  assert.equal(json(run(['--version', '--json'])), packageJson.version);
+  const fakeHome = mkdtempSync(join(tmpdir(), 'taskmem-release-identity-home-'));
+  const target = join(fakeHome, '.taskmem');
+  try {
+    const installed = json(run(['install', '--json'], { HOME: fakeHome, TASKMEM_HOME: target }));
+    assert.equal(installed.version, packageJson.version);
+    const manifest = JSON.parse(readFileSync(join(target, '.taskmem-install.json'), 'utf8'));
+    assert.deepEqual(manifest.package, { name: packageJson.name, version: packageJson.version });
+  } finally {
+    rmSync(fakeHome, { recursive: true, force: true });
   }
 });
 

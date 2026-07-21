@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const checker = join(root, 'scripts', 'check-runtime-policy.mjs');
+const networkVerifier = join(root, 'scripts', 'verify-runtime-network.mjs');
+
+function fixture(files) {
+  const temporary = mkdtempSync(join(tmpdir(), 'taskmem-runtime-policy-'));
+  const packageRoot = join(temporary, 'package');
+  for (const [name, content] of Object.entries(files)) {
+    const path = join(packageRoot, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  }
+  const tarball = join(temporary, 'fixture.tgz');
+  const packed = spawnSync('tar', ['-czf', tarball, '-C', temporary, 'package'], { encoding: 'utf8' });
+  assert.equal(packed.status, 0, packed.stderr || packed.stdout);
+  return { temporary, tarball };
+}
+
+test('runtime network classifier allows AF_UNIX and rejects AF_INET families', async () => {
+  const { classifyStrace } = await import('../scripts/verify-runtime-network.mjs');
+  assert.deepEqual(classifyStrace('socket(AF_UNIX, SOCK_STREAM, 0) = 3\n'), { ok: true, violations: [] });
+  for (const family of ['AF_INET', 'AF_INET6']) {
+    const result = classifyStrace(`socket(${family}, SOCK_STREAM, IPPROTO_IP) = 3\n`);
+    assert.equal(result.ok, false);
+    assert.equal(result.violations.length, 1);
+    assert.match(result.violations[0], new RegExp(family));
+  }
+});
+
+test('runtime network verifier emits one structured Linux-only skip on macOS', () => {
+  if (process.platform !== 'darwin') return;
+  const result = spawnSync(process.execPath, [networkVerifier, '/tmp/not-acquired-by-verifier.tgz'], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    kind: 'taskmem.runtime-network-verification',
+    ok: true,
+    skipped: true,
+    platform: 'darwin',
+    reason: 'linux-only',
+    evidence: 'deferred-to-task-10-ci',
+  });
+});
+
+function run(tarball) {
+  return spawnSync(process.execPath, [checker, tarball], { encoding: 'utf8' });
+}
+
+test('runtime policy accepts offline runtime code and emits one JSON result', () => {
+  const fx = fixture({
+    'package.json': '{"name":"fixture"}\n',
+    'bin/cli.mjs': "import { readFileSync } from 'node:fs';\nreadFileSync('local');\n",
+    'lib/value.mjs': 'export const value = 1;\n',
+  });
+  try {
+    const result = run(fx.tarball);
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.deepEqual(JSON.parse(result.stdout), {
+      kind: 'taskmem.runtime-policy', ok: true, tarball: fx.tarball,
+      scanned_files: 2, violations: [],
+    });
+  } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+});
+
+for (const [label, source] of [
+  ['node-prefixed import', "import 'node:https';\n"],
+  ['bare import', "import net from 'net';\n"],
+  ['dynamic import', "await import('node:dns/promises');\n"],
+  ['require', "require('http2');\n"],
+  ['network global', "globalThis['fetch']('https://example.invalid');\n"],
+  ['constructed network global', "globalThis['Web' + 'Socket'];\n"],
+  ['child command literal', "spawnSync('/usr/bin/env', ['curl', 'example.invalid']);\n"],
+]) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.length > 0, true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}

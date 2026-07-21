@@ -6,6 +6,8 @@ coverage/
 .taskmem/
 .agent-harness/
 .worktrees/
+dist/
+downloads/
 .taskmem-install.json
 .taskmem.installing-*
 .taskmem.backup-*
