@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   mkdirSync,
   readFileSync,
+  readlinkSync,
   readdirSync,
   renameSync,
   rmSync,
@@ -50,6 +51,20 @@ function descriptor(path) {
   if (stat.isFile()) return { exists: true, type: 'file', mode: stat.mode & 0o777, sha256: digest(readFileSync(path)) };
   if (stat.isDirectory()) return { exists: true, type: 'directory', mode: stat.mode & 0o777, sha256: treeDigest(path) };
   throw new Error('unsupported fixture entry');
+}
+
+function leafEvidence(path) {
+  let entry;
+  try { entry = lstatSync(path); }
+  catch (error) {
+    if (error?.code === 'ENOENT') return { path, type: 'absent' };
+    throw error;
+  }
+  const mode = entry.mode & 0o777;
+  if (entry.isSymbolicLink()) return { path, type: 'symlink', mode, target: readlinkSync(path) };
+  if (entry.isFile()) return { path, type: 'file', mode, bytes: readFileSync(path).toString('base64') };
+  if (entry.isDirectory()) return { path, type: 'directory', mode, entries: readdirSync(path).sort() };
+  return { path, type: 'special', mode };
 }
 
 function writeMode(path, contents, mode = 0o600) {
@@ -2056,3 +2071,57 @@ test('initial atomic journal interruption is adopted and cleaned without an orph
     rmSync(fx.root, { recursive: true, force: true });
   }
 });
+
+for (const [label, arrange] of [
+  ['regular file', ({ initialTemp }) => {
+    writeMode(initialTemp, 'pre-existing initial journal temp\n', 0o640);
+    return [initialTemp];
+  }],
+  ['live path alias', ({ fx, initialTemp }) => {
+    const target = join(fx.root, 'live-journal-temp-target');
+    writeMode(target, 'live alias target bytes\n', 0o640);
+    symlinkSync(target, initialTemp);
+    return [initialTemp, target];
+  }],
+  ['dangling path alias', ({ fx, initialTemp }) => {
+    const target = join(fx.root, 'missing-journal-temp-target');
+    symlinkSync(target, initialTemp);
+    return [initialTemp, target];
+  }],
+  ['valid orphan candidate', ({ fx, controls, initialTemp }) => {
+    crashProcess(fx, 'after-journal-temp-snapshot-initial');
+    rmSync(controls.lock, { force: true });
+    return [initialTemp];
+  }],
+]) {
+  test(`fresh apply preserves a pre-existing initial journal temp ${label}`, () => {
+    const fx = fixture();
+    const controls = controlPaths(fx.taskmemHome);
+    const initialTemp = `${controls.journal}.tmp-initial`;
+    try {
+      const evidencePaths = arrange({ fx, controls, initialTemp });
+      const evidenceBefore = evidencePaths.map(leafEvidence);
+      const targetsBefore = snapshot([...fx.controlled, fx.staged]);
+      const operationParents = [...new Set(fx.plan.operations.map(operation => dirname(operation.target)))];
+      const parentEntriesBefore = operationParents.map(path => ({ path, entries: readdirSync(path).sort() }));
+      const rootEntriesBefore = readdirSync(fx.root).sort();
+
+      assert.throws(
+        () => applyTransaction(fx.plan),
+        /journal.*temp.*recovery|recovery.*journal.*temp|interrupted.*requires recovery/i,
+      );
+      assert.deepEqual(evidencePaths.map(leafEvidence), evidenceBefore);
+      assert.deepEqual(snapshot([...fx.controlled, fx.staged]), targetsBefore);
+      assert.deepEqual(
+        operationParents.map(path => ({ path, entries: readdirSync(path).sort() })),
+        parentEntriesBefore,
+      );
+      assert.deepEqual(readdirSync(fx.root).sort(), rootEntriesBefore);
+      assert.equal(existsSync(controls.journal), false);
+      assert.equal(existsSync(controls.lock), false);
+      assert.deepEqual(readdirSync(fx.root).filter(name => name.includes('setup-backups')), []);
+    } finally {
+      rmSync(fx.root, { recursive: true, force: true });
+    }
+  });
+}
