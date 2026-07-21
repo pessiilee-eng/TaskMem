@@ -54,6 +54,21 @@ function expandedLiterals(source) {
   return expanded;
 }
 
+function expandedKnownReceivers(source) {
+  let expanded = source;
+  const groupedKnownReceiver = new RegExp(`\\(${javascriptTokenGap}(process|Module|module|globalThis)${javascriptTokenGap}\\)`, 'g');
+  const trailingTokenGap = new RegExp(`${javascriptTokenGap}$`);
+  let previous;
+  do {
+    previous = expanded;
+    expanded = expanded.replace(groupedKnownReceiver, (all, receiver, offset, input) => {
+      const prefix = input.slice(0, offset).replace(trailingTokenGap, '');
+      return prefix && /[A-Za-z0-9_$.)\]}"'`]/.test(prefix.at(-1)) ? all : receiver;
+    });
+  } while (expanded !== previous);
+  return expanded;
+}
+
 function normalizeLiteralShellWords(surface) {
   let normalized = surface;
   let previous;
@@ -92,7 +107,7 @@ function commandViolations(path, source) {
 function scanSource(path, source) {
   const violations = commandViolations(path, source);
   if (path.endsWith('.sh')) return violations;
-  const expanded = expandedLiterals(source);
+  const expanded = expandedKnownReceivers(expandedLiterals(source));
   const escapeSurface = expanded.replaceAll(String.raw`/[\u0000-\u001f\u007f]/u`, '');
   for (const match of escapeSurface.matchAll(/\\(?:u(?:[0-9a-fA-F]{4}|\{[0-9a-fA-F]{1,6}\})|x[0-9a-fA-F]{2})/g)) {
     violations.push({ path, rule: 'javascript-escape-obfuscation', match: match[0] });

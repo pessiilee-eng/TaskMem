@@ -221,6 +221,48 @@ for (const [label, source, matchNeedle] of [
   });
 }
 
+for (const [label, source, rule, matchNeedle] of [
+  ['parenthesized process direct member with block-comment gaps', "(/* before */process/* after */)/* member */./* property */binding('tcp_wrap');\n", 'node-internal-binding', 'process'],
+  ['nested-parenthesized process optional direct member with line-comment gaps', "(// outer\n(// inner\nprocess// inner\n)// outer\n)// member\n?.// property\n_linkedBinding('tcp_wrap');\n", 'node-internal-binding', 'process'],
+  ['parenthesized Module direct member with block-comment gaps', "(/* before */Module/* after */)/* member */./* property */_load('node:net');\n", 'node-module-loader', 'Module'],
+  ['nested-parenthesized Module optional direct member with line-comment gaps', "(// outer\n(// inner\nModule// inner\n)// outer\n)// member\n?.// property\n_load('node:net');\n", 'node-module-loader', 'Module'],
+  ['parenthesized module direct member with line-comment gaps', "(// before\nmodule// after\n)// member\n.// property\nrequire('node:net');\n", 'node-module-loader', 'module'],
+  ['nested-parenthesized module optional direct member with block-comment gaps', "(/* outer */(/* inner */module/* inner */)/* outer */)/* member */?./* property */require('node:net');\n", 'node-module-loader', 'module'],
+  ['parenthesized process computed member with block-comment gaps', "(/* before */process/* after */)/* member */[/* key */key];\n", 'computed-capability-access', 'process'],
+  ['nested-parenthesized process optional computed member with line-comment gaps', "(// outer\n(// inner\nprocess// inner\n)// outer\n)// member\n?.// bracket\n[// key\nkey];\n", 'computed-capability-access', 'process'],
+  ['nested-parenthesized Module computed member with block-comment gaps', "(/* outer */(/* inner */Module/* inner */)/* outer */)/* member */[/* key */key];\n", 'computed-capability-access', 'Module'],
+  ['parenthesized Module optional computed member with line-comment gaps', "(// before\nModule// after\n)// member\n?.// bracket\n[// key\nkey];\n", 'computed-capability-access', 'Module'],
+  ['parenthesized module computed member with block-comment gaps', "(/* before */module/* after */)/* member */[/* key */key];\n", 'computed-capability-access', 'module'],
+  ['nested-parenthesized module optional computed member with line-comment gaps', "(// outer\n(// inner\nmodule// inner\n)// outer\n)// member\n?.// bracket\n[// key\nkey];\n", 'computed-capability-access', 'module'],
+  ['nested-parenthesized globalThis computed member with block-comment gaps', "(/* outer */(/* inner */globalThis/* inner */)/* outer */)/* member */[/* key */key];\n", 'computed-capability-access', 'globalThis'],
+  ['parenthesized globalThis optional computed member with line-comment gaps', "(// before\nglobalThis// after\n)// member\n?.// bracket\n[// key\nkey];\n", 'computed-capability-access', 'globalThis'],
+]) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === rule && item.match.includes(matchNeedle)), true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
+for (const [label, source] of [
+  ['known receiver used as a call argument', "wrap(/* before */process/* after */).binding('tcp_wrap');\n"],
+  ['known receiver used within a larger expression', "(/* before */enabled/* left */&&/* right */process/* after */).binding('tcp_wrap');\n"],
+]) {
+  test(`runtime policy accepts ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/value.mjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.equal(result.status, 0, result.stderr || result.stdout);
+      assert.equal(JSON.parse(result.stdout).ok, true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
 for (const [label, source] of [
   ['left-parenthesized single-quoted grouped simple literal', "exec((/* grouped */'cu')/* plus */+/* right */'rl --fail https://example.invalid');\n"],
   ['left-parenthesized double-quoted grouped simple literal', 'exec((/* grouped */"wg")/* plus */+/* right */"et --quiet https://example.invalid");\n'],
