@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, ftruncateSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -509,5 +509,143 @@ test('owned proposal consumption refuses a path replacement and preserves the re
     assert.equal(existsSync(original), true);
     assert.equal(existsSync(join(fx.projects, fx.proposal.slug)), false);
     assert.match(fx.chunks.stderr, /changed|identity/i);
+  } finally { fx.cleanup(); }
+});
+
+test('owned proposal quarantine preserves a replacement installed immediately before the original rename', async () => {
+  const fx = cliFixture();
+  try {
+    const ownedDirectory = join(fx.home, 'taskmem-owned-rename-race');
+    mkdirSync(ownedDirectory, { mode: 0o700 });
+    const owned = join(ownedDirectory, 'activation.json');
+    const savedOriginal = join(ownedDirectory, 'saved-original.json');
+    const replacement = 'replacement-before-rename\n';
+    writeFileSync(owned, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
+    const plan = planActivation(fx.proposal, fx.context);
+    let quarantine = null;
+    fx.io.context = {
+      ...fx.context,
+      proposalFs: {
+        renameSync(source, destination) {
+          quarantine = destination;
+          renameSync(source, savedOriginal);
+          writeFileSync(source, replacement, { mode: 0o600 });
+          renameSync(source, destination);
+        },
+      },
+    };
+    assert.notEqual(await runTaskmemCli([
+      'activate', '--consume-proposal-file', owned, '--confirm-plan', plan.plan_sha256, '--json',
+    ], fx.io), 0);
+    assert.equal(existsSync(owned), false);
+    assert.equal(readFileSync(quarantine, 'utf8'), replacement);
+    assert.equal(existsSync(savedOriginal), true);
+    assert.equal(existsSync(plan.root), false);
+    assert.match(fx.chunks.stderr, /quarantine|identity|changed/i);
+  } finally { fx.cleanup(); }
+});
+
+test('descriptor-bound erasure preserves a quarantine-path replacement and zeroes only the opened proposal inode', async () => {
+  const fx = cliFixture();
+  try {
+    const ownedDirectory = join(fx.home, 'taskmem-owned-erase-race');
+    mkdirSync(ownedDirectory, { mode: 0o700 });
+    const owned = join(ownedDirectory, 'activation.json');
+    const movedOpenedInode = join(ownedDirectory, 'moved-opened-inode');
+    const replacement = 'replacement-before-erasure\n';
+    writeFileSync(owned, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
+    const plan = planActivation(fx.proposal, fx.context);
+    let quarantine = null;
+    fx.io.context = {
+      ...fx.context,
+      proposalFs: {
+        renameSync(source, destination) {
+          quarantine = destination;
+          renameSync(source, destination);
+        },
+        ftruncateSync(fd, length) {
+          renameSync(quarantine, movedOpenedInode);
+          writeFileSync(quarantine, replacement, { mode: 0o600 });
+          ftruncateSync(fd, length);
+        },
+      },
+    };
+    assert.notEqual(await runTaskmemCli([
+      'activate', '--consume-proposal-file', owned, '--confirm-plan', plan.plan_sha256, '--json',
+    ], fx.io), 0);
+    assert.equal(existsSync(owned), false);
+    assert.equal(readFileSync(quarantine, 'utf8'), replacement);
+    assert.equal(readFileSync(movedOpenedInode, 'utf8'), '');
+    assert.equal(existsSync(plan.root), false);
+    assert.match(fx.chunks.stderr, /quarantine|identity|changed/i);
+  } finally { fx.cleanup(); }
+});
+
+test('descriptor-bound consumption reports and preserves a dangling replacement at the original pathname', async () => {
+  const fx = cliFixture();
+  try {
+    const ownedDirectory = join(fx.home, 'taskmem-owned-dangling-original');
+    mkdirSync(ownedDirectory, { mode: 0o700 });
+    const owned = join(ownedDirectory, 'activation.json');
+    writeFileSync(owned, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
+    const plan = planActivation(fx.proposal, fx.context);
+    fx.io.context = {
+      ...fx.context,
+      proposalFs: {
+        renameSync,
+        ftruncateSync(fd, length) {
+          symlinkSync(join(ownedDirectory, 'missing-replacement-target'), owned);
+          ftruncateSync(fd, length);
+        },
+      },
+    };
+    assert.notEqual(await runTaskmemCli([
+      'activate', '--consume-proposal-file', owned, '--confirm-plan', plan.plan_sha256, '--json',
+    ], fx.io), 0);
+    assert.equal(lstatSync(owned).isSymbolicLink(), true);
+    assert.equal(existsSync(plan.root), false);
+    assert.match(fx.chunks.stderr, /original pathname|replaced/i);
+  } finally { fx.cleanup(); }
+});
+
+test('owned proposal quarantine collision preserves a dangling destination without renaming the input', async () => {
+  const fx = cliFixture();
+  try {
+    const ownedDirectory = join(fx.home, 'taskmem-owned-quarantine-collision');
+    mkdirSync(ownedDirectory, { mode: 0o700 });
+    const owned = join(ownedDirectory, 'activation.json');
+    const quarantine = join(ownedDirectory, '.taskmem-consumed-feed-c0111de');
+    writeFileSync(owned, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
+    symlinkSync(join(ownedDirectory, 'missing-collision-target'), quarantine);
+    const plan = planActivation(fx.proposal, fx.context);
+    fx.io.context = { ...fx.context, proposalRandomUUID: () => 'feed-c0111de' };
+    assert.notEqual(await runTaskmemCli([
+      'activate', '--consume-proposal-file', owned, '--confirm-plan', plan.plan_sha256, '--json',
+    ], fx.io), 0);
+    assert.equal(existsSync(owned), true);
+    assert.equal(lstatSync(quarantine).isSymbolicLink(), true);
+    assert.equal(existsSync(plan.root), false);
+    assert.match(fx.chunks.stderr, /collision/i);
+  } finally { fx.cleanup(); }
+});
+
+test('matching owned proposal consumption removes the original content and retains one empty private tombstone', async () => {
+  const fx = cliFixture();
+  try {
+    const ownedDirectory = join(fx.home, 'taskmem-owned-tombstone');
+    mkdirSync(ownedDirectory, { mode: 0o700 });
+    const owned = join(ownedDirectory, 'activation.json');
+    writeFileSync(owned, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
+    const plan = planActivation(fx.proposal, fx.context);
+    assert.equal(await runTaskmemCli([
+      'activate', '--consume-proposal-file', owned, '--confirm-plan', plan.plan_sha256, '--json',
+    ], fx.io), 0, fx.chunks.stderr);
+    assert.equal(existsSync(owned), false);
+    const remaining = readdirSync(ownedDirectory);
+    assert.equal(remaining.length, 1);
+    assert.match(remaining[0], /^\.taskmem-consumed-[a-f0-9-]+$/u);
+    const tombstone = join(ownedDirectory, remaining[0]);
+    assert.equal(readFileSync(tombstone, 'utf8'), '');
+    assert.equal(lstatSync(tombstone).mode & 0o777, 0o600);
   } finally { fx.cleanup(); }
 });

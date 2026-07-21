@@ -39,26 +39,57 @@ try {
   process.exit(0);
 }
 
-function safeDirectoryChain(path) {
+function containedPath(parent, child) {
+  const rel = relative(parent, child);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+function darwinTemporaryAlias() {
+  if (process.platform !== 'darwin') return null;
+  try {
+    const lexical = resolve(tmpdir());
+    if (!lexical.startsWith('/var/folders/')) return null;
+    const physical = realpathSync(lexical);
+    if (physical !== `/private${lexical}` || !physical.startsWith('/private/var/folders/')) return null;
+    return { lexical, physical };
+  } catch { return null; }
+}
+
+function physicalRuntimePath(path, exists) {
+  const resolved = resolve(path);
+  const inspected = exists ? resolved : dirname(resolved);
+  const physicalInspected = realpathSync(inspected);
+  if (physicalInspected === inspected) return resolved;
+  const alias = darwinTemporaryAlias();
+  if (!alias || !containedPath(alias.lexical, inspected)) return null;
+  const suffix = relative(alias.lexical, inspected);
+  const expected = suffix ? join(alias.physical, suffix) : alias.physical;
+  if (physicalInspected !== expected) return null;
+  return exists ? physicalInspected : join(physicalInspected, resolved.slice(dirname(resolved).length + 1));
+}
+
+function trustedDirectoryChain(path) {
+  const uid = process.getuid?.();
+  if (uid === undefined) return false;
   const filesystemRoot = parse(path).root;
   const parts = relative(filesystemRoot, path).split(sep).filter(Boolean);
   let current = filesystemRoot;
-  for (const part of parts) {
-    current = join(current, part);
+  for (let index = -1; index < parts.length; index += 1) {
+    if (index >= 0) current = join(current, parts[index]);
     const entry = lstatSync(current);
     if (entry.isSymbolicLink() || !entry.isDirectory()) return false;
+    if (entry.uid !== 0 && entry.uid !== uid) return false;
+    if ((entry.mode & 0o022) !== 0 && (entry.mode & 0o1000) === 0) return false;
   }
   return realpathSync(path) === path;
 }
 
-function physicalRuntimePath(path) {
-  const resolved = resolve(path);
-  const temporary = resolve(tmpdir());
-  const rel = relative(temporary, resolved);
-  if (rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))) {
-    return rel ? join(realpathSync(temporary), rel) : realpathSync(temporary);
-  }
-  return resolved;
+function inspectPrivateRuntime(path) {
+  if (!trustedDirectoryChain(path)) return null;
+  const entry = lstatSync(path);
+  const uid = process.getuid?.();
+  if (uid === undefined || entry.uid !== uid || (entry.mode & 0o777) !== 0o700) return null;
+  return { path, dev: entry.dev, ino: entry.ino, uid: entry.uid, mode: entry.mode & 0o777 };
 }
 
 function exactPrivateRuntime(path) {
@@ -66,20 +97,18 @@ function exactPrivateRuntime(path) {
     if (typeof path !== 'string' || !isAbsolute(path)) return null;
     const resolved = resolve(path);
     if (resolved !== path) return null;
-    const physical = physicalRuntimePath(resolved);
-    if (existsSync(resolved)) {
+    const exists = existsSync(resolved);
+    const physical = physicalRuntimePath(resolved, exists);
+    if (!physical) return null;
+    if (exists) {
       const suppliedEntry = lstatSync(resolved);
       if (suppliedEntry.isSymbolicLink() || !suppliedEntry.isDirectory()) return null;
     } else {
       const parent = dirname(physical);
-      if (!safeDirectoryChain(parent)) return null;
+      if (!trustedDirectoryChain(parent)) return null;
       mkdirSync(physical, { mode: 0o700 });
     }
-    if (!safeDirectoryChain(physical)) return null;
-    const entry = lstatSync(physical);
-    const uid = process.getuid?.();
-    if (uid === undefined || entry.uid !== uid || (entry.mode & 0o777) !== 0o700) return null;
-    return physical;
+    return inspectPrivateRuntime(physical);
   } catch { return null; }
 }
 
@@ -87,12 +116,17 @@ let runtime = null;
 if (process.env.TASKMEM_RUNTIME_DIR) runtime = exactPrivateRuntime(process.env.TASKMEM_RUNTIME_DIR);
 else {
   try {
-    const fallback = join(realpathSync(tmpdir()), `taskmem-hermes-first-turn-${process.getuid?.() ?? 'user'}`);
+    const fallback = join(resolve(tmpdir()), `taskmem-hermes-first-turn-${process.getuid?.() ?? 'user'}`);
     runtime = exactPrivateRuntime(fallback);
   } catch { process.exit(0); }
 }
 if (!runtime) process.exit(0);
-const marker = join(runtime, createHash('sha256').update(sessionId).digest('hex'));
+let reboundRuntime;
+try { reboundRuntime = inspectPrivateRuntime(runtime.path); }
+catch { process.exit(0); }
+if (!reboundRuntime || reboundRuntime.dev !== runtime.dev || reboundRuntime.ino !== runtime.ino
+  || reboundRuntime.uid !== runtime.uid || reboundRuntime.mode !== runtime.mode) process.exit(0);
+const marker = join(runtime.path, createHash('sha256').update(sessionId).digest('hex'));
 try {
   const fd = openSync(marker, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW || 0), 0o600);
   try {

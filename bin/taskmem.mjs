@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { closeSync, constants as fsConstants, existsSync, fstatSync, lstatSync, openSync, readFileSync, unlinkSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { closeSync, constants as fsConstants, existsSync, fstatSync, ftruncateSync, lstatSync, openSync, readFileSync, renameSync } from 'node:fs';
 import { dirname, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, runCli, TaskmemError } from '../lib/core.mjs';
@@ -101,7 +102,15 @@ function assertProposalIdentity(entry, expected, label) {
   }
 }
 
-function readProposal(args) {
+function directEntry(path) {
+  try { return lstatSync(path); }
+  catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null;
+    throw error;
+  }
+}
+
+function readProposal(args, context = {}) {
   const hasJson = typeof args['proposal-json'] === 'string';
   const hasFile = typeof args['proposal-file'] === 'string';
   const hasOwnedFile = typeof args['consume-proposal-file'] === 'string';
@@ -151,7 +160,30 @@ function readProposal(args) {
       catch (error) { throw new TaskmemError(`Owned proposal file changed before secure consumption: ${error.message}`); }
       try {
         assertProposalIdentity(fstatSync(currentFd), expected, 'Owned proposal file');
-        unlinkSync(path);
+        const quarantineId = context.proposalRandomUUID?.() || randomUUID();
+        if (!/^[a-f0-9-]+$/u.test(quarantineId)) throw new TaskmemError('Owned proposal quarantine identifier is invalid');
+        const quarantine = join(parent.path, `.taskmem-consumed-${quarantineId}`);
+        if (directEntry(quarantine)) throw new TaskmemError('Owned proposal quarantine pathname collision');
+        const move = context.proposalFs?.renameSync || renameSync;
+        move(path, quarantine);
+        let quarantineFd;
+        try { quarantineFd = openSync(quarantine, fsConstants.O_RDWR | (fsConstants.O_NOFOLLOW || 0)); }
+        catch (error) { throw new TaskmemError(`Owned proposal quarantine changed before descriptor binding: ${error.message}`); }
+        try {
+          assertProposalIdentity(fstatSync(quarantineFd), expected, 'Owned proposal quarantine');
+          if (directEntry(path)) throw new TaskmemError('Owned proposal original pathname was replaced during quarantine');
+          const erase = context.proposalFs?.ftruncateSync || ftruncateSync;
+          erase(quarantineFd, 0);
+          const erased = fstatSync(quarantineFd);
+          assertProposalIdentity(erased, expected, 'Owned proposal quarantine descriptor');
+          if (erased.size !== 0) throw new TaskmemError('Owned proposal quarantine descriptor was not erased');
+          if (directEntry(path)) throw new TaskmemError('Owned proposal original pathname was replaced during erasure');
+          let tombstone;
+          try { tombstone = lstatSync(quarantine); }
+          catch (error) { throw new TaskmemError(`Owned proposal quarantine changed after descriptor erasure: ${error.message}`); }
+          assertProposalIdentity(tombstone, expected, 'Owned proposal quarantine tombstone');
+          if (tombstone.size !== 0) throw new TaskmemError('Owned proposal quarantine tombstone is not content-free');
+        } finally { closeSync(quarantineFd); }
       } finally { closeSync(currentFd); }
     };
     return { proposal, consume };
@@ -192,7 +224,7 @@ export async function runTaskmemCli(argv, io = processIo()) {
     let result;
     let incomplete = false;
     if (command === 'activate') {
-      const source = readProposal(args);
+      const source = readProposal(args, context);
       const plan = planActivation(source.proposal, context);
       if (args['dry-run']) result = plan;
       else {

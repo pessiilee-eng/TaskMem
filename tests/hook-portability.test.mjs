@@ -231,6 +231,51 @@ test('Hermes rejects insecure, wrong-owner-or-mode, and symlink runtime director
   } finally { fx.cleanup(); }
 });
 
+test('Hermes rejects a private runtime below a group or world-writable non-sticky ancestor', () => {
+  const fx = project('Hermes Unsafe Ancestor', 'hermes');
+  try {
+    const unsafeAncestor = join(realpathSync(fx.parent), 'world-writable-ancestor');
+    const runtime = join(unsafeAncestor, 'private-runtime');
+    mkdirSync(unsafeAncestor, { mode: 0o700 });
+    chmodSync(unsafeAncestor, 0o777);
+    mkdirSync(runtime, { mode: 0o700 });
+    const result = hermes(fx.root, 'unsafe-ancestor-session', { TASKMEM_RUNTIME_DIR: runtime });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, '');
+    assert.deepEqual(readdirSync(runtime), []);
+  } finally { fx.cleanup(); }
+});
+
+test('Hermes rejects an arbitrary user-created TMPDIR symlink alias', () => {
+  const fx = project('Hermes TMPDIR Alias', 'hermes');
+  try {
+    const target = join(realpathSync(fx.parent), 'private tmp target');
+    const alias = join(realpathSync(fx.parent), 'private tmp alias');
+    mkdirSync(target, { mode: 0o700 });
+    symlinkSync(target, alias);
+    const result = hermes(fx.root, 'arbitrary-tmpdir-alias', { TASKMEM_RUNTIME_DIR: '', TMPDIR: alias });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, '');
+    assert.deepEqual(readdirSync(target), []);
+  } finally { fx.cleanup(); }
+});
+
+test('Hermes supports only the exact Darwin system temporary-directory alias', { skip: process.platform !== 'darwin' }, () => {
+  const fx = project('Hermes Darwin TMPDIR', 'hermes');
+  try {
+    const systemTemporary = tmpdir();
+    assert.match(systemTemporary, /^\/var\/folders\//u);
+    assert.match(realpathSync(systemTemporary), /^\/private\/var\/folders\//u);
+    const result = hermes(fx.root, `darwin-system-alias-${process.pid}-${Date.now()}`, {
+      TASKMEM_RUNTIME_DIR: '', TMPDIR: systemTemporary,
+    });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.match(JSON.parse(result.stdout).context, /Hermes Darwin TMPDIR/);
+  } finally { fx.cleanup(); }
+});
+
 test('Hermes creates no marker until the recovery envelope is valid', () => {
   const fx = project('Hermes Envelope Ordering', 'hermes');
   try {
