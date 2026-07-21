@@ -434,6 +434,37 @@ for (const [label, source] of [
   });
 }
 
+for (const [label, source] of [
+  ['block comment odd backtick before fixed template', "/* stray ` */\nexecSync(`cu${\"rl\"} --fail https://example.invalid`);\n"],
+  ['block comment even backticks before multiline fixed template', "/* stray `` */\nexecSync(`\nwg${'et'} --quiet https://example.invalid`);\n"],
+  ['LF line comment backtick before fixed template', "// stray `\nexecSync(`n${\"c\"} -vz example.invalid 443`);\n"],
+  ['CRLF line comment backtick before multiline fixed template', "// stray `\r\nexecSync(`\r\ns${'sh'} -T git@example.invalid`);\r\n"],
+  ['lone-CR line comment backtick before fixed template', "// stray `\rexecSync(`s${\"cp\"} file git@example.invalid:/tmp/file`);\r"],
+  ['U+2028 line comment backtick before fixed template', "// stray `\u2028execSync(`cu${'rl'} --fail https://example.invalid`);\n"],
+  ['U+2029 line comment even backticks before fixed template', "// stray ``\u2029execSync(`wg${\"et\"} --quiet https://example.invalid`);\n"],
+  ['single-quoted string backtick before fixed template', "const note = 'stray `';\nexecSync(`n${\"c\"} -vz example.invalid 443`);\n"],
+  ['double-quoted string even backticks before multiline fixed template', "const note = \"stray ``\";\nexecSync(`\ns${'sh'} -T git@example.invalid`);\n"],
+  ['regular expression backtick before fixed template', "const pattern = /stray`/;\nexecSync(`s${\"cp\"} file git@example.invalid:/tmp/file`);\n"],
+  ['regular expression character-class backtick before multiline fixed template', "const pattern = /[abc`]/;\nexecSync(`\ncu${'rl'} --fail https://example.invalid`);\n"],
+  ['keyword-named property division before fixed template', "const result = api.return / `wg${\"et\"} --quiet https://example.invalid`;\n"],
+  ['optional keyword-named property division before fixed template', "const result = api?.throw / `n${'c'} -vz example.invalid 443`;\n"],
+  ['block comment inside fixed template substitution', "execSync(`wg${/* stray ` */\"et\"} --quiet https://example.invalid`);\n"],
+  ['line comment inside fixed template substitution', "execSync(`n${// stray `\n'c'} -vz example.invalid 443`);\n"],
+  ['dynamic template with regex backtick before later fixed template', "const ignored = `prefix ${condition ? /stray`/.test(value) : suffix}`;\nexecSync(`cu${\"rl\"} --fail https://example.invalid`);\n"],
+  ['unsupported nested template before later fixed template', "const ignored = `prefix ${`nested ${value}`}`;\nexecSync(`wg${'et'} --quiet https://example.invalid`);\n"],
+]) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === 'network-command'), true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
 for (const [label, path, source] of [
   ['JavaScript template longer fixed command name', 'lib/value.mjs', "execSync(`cu${\"rled\"} --version`);\n"],
   ['JavaScript template dynamic identifier substitution', 'lib/value.mjs', "execSync(`cu${suffix} --version`);\n"],
@@ -444,6 +475,15 @@ for (const [label, path, source] of [
   ['JavaScript multiline template longer fixed command name', 'lib/value.mjs', "execSync(`\rcu${\"rled\"} --version`);\n"],
   ['JavaScript multiline template escaped backtick', 'lib/value.mjs', "execSync(`\u2028cu\\`rled --version`);\n"],
   ['JavaScript escaped template delimiters in regex', 'lib/value.mjs', "const marker = /\\`curl --version\\`/;\n"],
+  ['JavaScript block-comment pseudo template', 'lib/value.mjs', "/* `cu${\"rl\"} --version` */\n"],
+  ['JavaScript line-comment pseudo template', 'lib/value.mjs', "// `wg${'et'} --version`\u2028const value = 1;\n"],
+  ['JavaScript single-quoted pseudo template', 'lib/value.mjs', "const text = '`cu${\"rl\"} --version`';\n"],
+  ['JavaScript double-quoted pseudo template', 'lib/value.mjs', "const text = \"`wg${'et'} --version`\";\n"],
+  ['JavaScript regex pseudo template with forbidden spelling', 'lib/value.mjs', "const pattern = /`curl --version`/;\n"],
+  ['JavaScript regex character-class and escaped-slash pseudo template', 'lib/value.mjs', "const pattern = /[`]wget\\/safe[`]/;\n"],
+  ['JavaScript return-prefixed regex pseudo template', 'lib/value.mjs', "return /`curl --version`/;\n"],
+  ['JavaScript unsupported nested template', 'lib/value.mjs', "const value = `cu${`rl`} --version`;\n"],
+  ['JavaScript unsupported dynamic template containing fixed-looking text', 'lib/value.mjs', "const value = `cu${condition ? \"rl\" : suffix} --version`;\n"],
   ['shell straight-line longer command name', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nclient="${client}rled"\n"$client" --version\n'],
   ['shell command-substitution reassignment', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nclient="${client}$(printf rl)"\n"$client" --version\n'],
   ['shell parameter-operator reassignment', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nclient="${client}${suffix:-rl}"\n"$client" --version\n'],

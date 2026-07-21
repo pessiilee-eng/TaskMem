@@ -17,7 +17,12 @@ const groupingPrefixKeywords = new Set([
   'await', 'case', 'default', 'delete', 'do', 'else', 'extends', 'in',
   'instanceof', 'new', 'of', 'return', 'throw', 'typeof', 'void', 'yield',
 ]);
+const regexPrefixKeywords = new Set([
+  'await', 'case', 'delete', 'do', 'else', 'in', 'instanceof', 'new', 'of',
+  'return', 'throw', 'typeof', 'void', 'yield',
+]);
 const groupingExpressionEnding = /[A-Za-z0-9_$.)\]}"'`]/;
+const fixedTemplateExpression = new RegExp(`^${javascriptTokenGap}(['"])([^'"\\\\]*)\\1${javascriptTokenGap}$`);
 
 function fail(message) { throw new Error(message); }
 
@@ -75,24 +80,198 @@ function expandedTemplateSubstitutions(surface) {
   });
 }
 
+function isJavascriptLineTerminator(character) {
+  return character === '\n' || character === '\r' || character === '\u2028' || character === '\u2029';
+}
+
+function skipJavascriptLineComment(source, index) {
+  while (index < source.length && !isJavascriptLineTerminator(source[index])) index += 1;
+  if (source[index] === '\r' && source[index + 1] === '\n') return index + 2;
+  return Math.min(index + 1, source.length);
+}
+
+function skipJavascriptBlockComment(source, index) {
+  const closer = source.indexOf('*/', index);
+  return closer === -1 ? source.length : closer + 2;
+}
+
+function skipJavascriptString(source, index, quote) {
+  index += 1;
+  while (index < source.length) {
+    if (source[index] === '\\') {
+      index += source[index + 1] === '\r' && source[index + 2] === '\n' ? 3 : 2;
+      continue;
+    }
+    if (source[index] === quote) return index + 1;
+    if (isJavascriptLineTerminator(source[index])) return index;
+    index += 1;
+  }
+  return source.length;
+}
+
+function skipJavascriptRegex(source, index) {
+  let characterClass = false;
+  index += 1;
+  while (index < source.length) {
+    const character = source[index];
+    if (character === '\\') { index += 2; continue; }
+    if (isJavascriptLineTerminator(character)) return index;
+    if (character === '[') characterClass = true;
+    else if (character === ']') characterClass = false;
+    else if (character === '/' && !characterClass) {
+      index += 1;
+      while (/[A-Za-z]/.test(source[index] || '')) index += 1;
+      return index;
+    }
+    index += 1;
+  }
+  return source.length;
+}
+
+function scanJavascriptToken(source, index, memberProperty) {
+  const identifier = source.slice(index).match(/^[A-Za-z_$][A-Za-z0-9_$]*/)?.[0];
+  if (identifier) {
+    return {
+      end: index + identifier.length,
+      regexMayFollow: !memberProperty && regexPrefixKeywords.has(identifier),
+      memberProperty: false,
+    };
+  }
+  const number = source.slice(index).match(/^(?:\d[\dA-Za-z_.]*|\.[0-9][\dA-Za-z_.]*)/)?.[0];
+  if (number) return { end: index + number.length, regexMayFollow: false, memberProperty: false };
+  if (source.startsWith('...', index)) return { end: index + 3, regexMayFollow: true, memberProperty: false };
+  const pair = source.slice(index, index + 2);
+  if (pair === '?.') return { end: index + 2, regexMayFollow: false, memberProperty: true };
+  if (pair === '++' || pair === '--') return { end: index + 2, regexMayFollow: false, memberProperty: false };
+  return {
+    end: index + 1,
+    regexMayFollow: !/[)\]}.]/.test(source[index]),
+    memberProperty: source[index] === '.',
+  };
+}
+
+function scanTemplateSubstitution(source, index) {
+  let braceDepth = 0;
+  let nestedTemplate = false;
+  let regexMayFollow = true;
+  let memberProperty = false;
+  while (index < source.length) {
+    const character = source[index];
+    if (/\s/.test(character)) { index += 1; continue; }
+    if (character === "'" || character === '"') {
+      index = skipJavascriptString(source, index, character);
+      regexMayFollow = false;
+      memberProperty = false;
+      continue;
+    }
+    if (character === '/' && source[index + 1] === '/') {
+      index = skipJavascriptLineComment(source, index + 2);
+      continue;
+    }
+    if (character === '/' && source[index + 1] === '*') {
+      index = skipJavascriptBlockComment(source, index + 2);
+      continue;
+    }
+    if (character === '/' && regexMayFollow) {
+      index = skipJavascriptRegex(source, index);
+      regexMayFollow = false;
+      memberProperty = false;
+      continue;
+    }
+    if (character === '`') {
+      const nested = scanTemplateLiteral(source, index);
+      nestedTemplate = true;
+      index = nested.end;
+      regexMayFollow = false;
+      memberProperty = false;
+      continue;
+    }
+    if (character === '{') {
+      braceDepth += 1;
+      index += 1;
+      regexMayFollow = true;
+      memberProperty = false;
+      continue;
+    }
+    if (character === '}') {
+      if (braceDepth === 0) return { closed: true, end: index, nestedTemplate };
+      braceDepth -= 1;
+      index += 1;
+      regexMayFollow = false;
+      memberProperty = false;
+      continue;
+    }
+    const token = scanJavascriptToken(source, index, memberProperty);
+    index = token.end;
+    regexMayFollow = token.regexMayFollow;
+    memberProperty = token.memberProperty;
+  }
+  return { closed: false, end: source.length, nestedTemplate };
+}
+
+function scanTemplateLiteral(source, opener) {
+  let index = opener + 1;
+  let supported = true;
+  while (index < source.length) {
+    if (source[index] === '\\') { index += 2; continue; }
+    if (source[index] === '`') {
+      return { closed: true, end: index + 1, surface: source.slice(opener + 1, index), supported };
+    }
+    if (source[index] === '$' && source[index + 1] === '{') {
+      const expressionStart = index + 2;
+      const substitution = scanTemplateSubstitution(source, expressionStart);
+      if (!substitution.closed) return { closed: false, end: source.length, supported: false };
+      const expression = source.slice(expressionStart, substitution.end);
+      if (substitution.nestedTemplate || !fixedTemplateExpression.test(expression)) supported = false;
+      index = substitution.end + 1;
+      continue;
+    }
+    index += 1;
+  }
+  return { closed: false, end: source.length, supported: false };
+}
+
 function templateLiteralSurfaces(source) {
   const surfaces = [];
   let index = 0;
+  let regexMayFollow = true;
+  let memberProperty = false;
   while (index < source.length) {
-    if (source[index] !== '`') { index += 1; continue; }
-    const precedingEscapes = source.slice(0, index).match(/\\+$/)?.[0].length || 0;
-    if (precedingEscapes % 2) { index += 1; continue; }
-    const start = index + 1;
-    index = start;
-    while (index < source.length) {
-      if (source[index] === '\\') { index += 2; continue; }
-      if (source[index] === '`') {
-        surfaces.push(source.slice(start, index));
-        index += 1;
-        break;
-      }
-      index += 1;
+    const character = source[index];
+    if (/\s/.test(character)) { index += 1; continue; }
+    if (character === "'" || character === '"') {
+      index = skipJavascriptString(source, index, character);
+      regexMayFollow = false;
+      memberProperty = false;
+      continue;
     }
+    if (character === '/' && source[index + 1] === '/') {
+      index = skipJavascriptLineComment(source, index + 2);
+      continue;
+    }
+    if (character === '/' && source[index + 1] === '*') {
+      index = skipJavascriptBlockComment(source, index + 2);
+      continue;
+    }
+    if (character === '/' && regexMayFollow) {
+      index = skipJavascriptRegex(source, index);
+      regexMayFollow = false;
+      memberProperty = false;
+      continue;
+    }
+    if (character === '\\') { index += 2; memberProperty = false; continue; }
+    if (character === '`') {
+      const template = scanTemplateLiteral(source, index);
+      if (template.closed && template.supported) surfaces.push(template.surface);
+      index = template.end;
+      regexMayFollow = false;
+      memberProperty = false;
+      continue;
+    }
+    const token = scanJavascriptToken(source, index, memberProperty);
+    index = token.end;
+    regexMayFollow = token.regexMayFollow;
+    memberProperty = token.memberProperty;
   }
   return surfaces;
 }
