@@ -452,6 +452,16 @@ for (const [label, source] of [
   ['line comment inside fixed template substitution', "execSync(`n${// stray `\n'c'} -vz example.invalid 443`);\n"],
   ['dynamic template with regex backtick before later fixed template', "const ignored = `prefix ${condition ? /stray`/.test(value) : suffix}`;\nexecSync(`cu${\"rl\"} --fail https://example.invalid`);\n"],
   ['unsupported nested template before later fixed template', "const ignored = `prefix ${`nested ${value}`}`;\nexecSync(`wg${'et'} --quiet https://example.invalid`);\n"],
+  ['if-header regex odd backtick before fixed template', "if ((ready && check(value))) /stray`/.test(value);\nexecSync(`cu${\"rl\"} --fail https://example.invalid`);\n"],
+  ['while-header regex even backticks before multiline fixed template', "while ((ready)) /stray``/.test(value);\nexecSync(`\nwg${'et'} --quiet https://example.invalid`);\n"],
+  ['for-header regex odd backtick before fixed template', "for (; (ready && check(value)); ) /stray`/.test(value);\nexecSync(`n${\"c\"} -vz example.invalid 443`);\n"],
+  ['with-header regex even backticks before multiline fixed template', "with ((context)) /stray``/.test(value);\nexecSync(`\ns${'sh'} -T git@example.invalid`);\n"],
+  ['switch-header regex odd backtick before fixed template', "switch ((value)) /stray`/.test(value);\nexecSync(`s${\"cp\"} file git@example.invalid:/tmp/file`);\n"],
+  ['catch-header regex even backticks before multiline fixed template', "catch ((error)) /stray``/.test(value);\nexecSync(`\nso${'cat'} TCP:example.invalid:443 STDIO`);\n"],
+  ['ordinary call division before fixed template', "const result = invoke(value) / `cu${\"rl\"} --fail https://example.invalid`;\n"],
+  ['grouped expression division before multiline fixed template', "const result = (value + other) / `\nwg${'et'} --quiet https://example.invalid`;\n"],
+  ['control-keyword property call division before fixed template', "const result = api.if(value) / `n${\"c\"} -vz example.invalid 443`;\n"],
+  ['control-keyword optional-property call division before fixed template', "const result = api?.while(value) / `s${'sh'} -T git@example.invalid`;\n"],
 ]) {
   test(`runtime policy rejects ${label}`, () => {
     const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
@@ -482,6 +492,8 @@ for (const [label, path, source] of [
   ['JavaScript regex pseudo template with forbidden spelling', 'lib/value.mjs', "const pattern = /`curl --version`/;\n"],
   ['JavaScript regex character-class and escaped-slash pseudo template', 'lib/value.mjs', "const pattern = /[`]wget\\/safe[`]/;\n"],
   ['JavaScript return-prefixed regex pseudo template', 'lib/value.mjs', "return /`curl --version`/;\n"],
+  ['JavaScript if-header regex pseudo template', 'lib/value.mjs', "if ((ready && check(value))) /`curl --version`/.test(value);\n"],
+  ['JavaScript while-header regex character-class pseudo template', 'lib/value.mjs', "while ((ready)) /[`]wget[`]/.test(value);\n"],
   ['JavaScript unsupported nested template', 'lib/value.mjs', "const value = `cu${`rl`} --version`;\n"],
   ['JavaScript unsupported dynamic template containing fixed-looking text', 'lib/value.mjs', "const value = `cu${condition ? \"rl\" : suffix} --version`;\n"],
   ['shell straight-line longer command name', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nclient="${client}rled"\n"$client" --version\n'],

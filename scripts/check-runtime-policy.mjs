@@ -21,6 +21,7 @@ const regexPrefixKeywords = new Set([
   'await', 'case', 'delete', 'do', 'else', 'in', 'instanceof', 'new', 'of',
   'return', 'throw', 'typeof', 'void', 'yield',
 ]);
+const controlHeaderKeywords = new Set(['if', 'while', 'for', 'with', 'switch', 'catch']);
 const groupingExpressionEnding = /[A-Za-z0-9_$.)\]}"'`]/;
 const fixedTemplateExpression = new RegExp(`^${javascriptTokenGap}(['"])([^'"\\\\]*)\\1${javascriptTokenGap}$`);
 
@@ -135,18 +136,20 @@ function scanJavascriptToken(source, index, memberProperty) {
       end: index + identifier.length,
       regexMayFollow: !memberProperty && regexPrefixKeywords.has(identifier),
       memberProperty: false,
+      controlHeader: !memberProperty && controlHeaderKeywords.has(identifier),
     };
   }
   const number = source.slice(index).match(/^(?:\d[\dA-Za-z_.]*|\.[0-9][\dA-Za-z_.]*)/)?.[0];
-  if (number) return { end: index + number.length, regexMayFollow: false, memberProperty: false };
-  if (source.startsWith('...', index)) return { end: index + 3, regexMayFollow: true, memberProperty: false };
+  if (number) return { end: index + number.length, regexMayFollow: false, memberProperty: false, controlHeader: false };
+  if (source.startsWith('...', index)) return { end: index + 3, regexMayFollow: true, memberProperty: false, controlHeader: false };
   const pair = source.slice(index, index + 2);
-  if (pair === '?.') return { end: index + 2, regexMayFollow: false, memberProperty: true };
-  if (pair === '++' || pair === '--') return { end: index + 2, regexMayFollow: false, memberProperty: false };
+  if (pair === '?.') return { end: index + 2, regexMayFollow: false, memberProperty: true, controlHeader: false };
+  if (pair === '++' || pair === '--') return { end: index + 2, regexMayFollow: false, memberProperty: false, controlHeader: false };
   return {
     end: index + 1,
     regexMayFollow: !/[)\]}.]/.test(source[index]),
     memberProperty: source[index] === '.',
+    controlHeader: false,
   };
 }
 
@@ -155,6 +158,8 @@ function scanTemplateSubstitution(source, index) {
   let nestedTemplate = false;
   let regexMayFollow = true;
   let memberProperty = false;
+  let pendingControlHeader = false;
+  const parentheses = [];
   while (index < source.length) {
     const character = source[index];
     if (/\s/.test(character)) { index += 1; continue; }
@@ -162,6 +167,7 @@ function scanTemplateSubstitution(source, index) {
       index = skipJavascriptString(source, index, character);
       regexMayFollow = false;
       memberProperty = false;
+      pendingControlHeader = false;
       continue;
     }
     if (character === '/' && source[index + 1] === '/') {
@@ -176,6 +182,7 @@ function scanTemplateSubstitution(source, index) {
       index = skipJavascriptRegex(source, index);
       regexMayFollow = false;
       memberProperty = false;
+      pendingControlHeader = false;
       continue;
     }
     if (character === '`') {
@@ -184,6 +191,7 @@ function scanTemplateSubstitution(source, index) {
       index = nested.end;
       regexMayFollow = false;
       memberProperty = false;
+      pendingControlHeader = false;
       continue;
     }
     if (character === '{') {
@@ -191,6 +199,7 @@ function scanTemplateSubstitution(source, index) {
       index += 1;
       regexMayFollow = true;
       memberProperty = false;
+      pendingControlHeader = false;
       continue;
     }
     if (character === '}') {
@@ -199,12 +208,29 @@ function scanTemplateSubstitution(source, index) {
       index += 1;
       regexMayFollow = false;
       memberProperty = false;
+      pendingControlHeader = false;
+      continue;
+    }
+    if (character === '(') {
+      parentheses.push(pendingControlHeader);
+      index += 1;
+      regexMayFollow = true;
+      memberProperty = false;
+      pendingControlHeader = false;
+      continue;
+    }
+    if (character === ')') {
+      regexMayFollow = parentheses.pop() === true;
+      index += 1;
+      memberProperty = false;
+      pendingControlHeader = false;
       continue;
     }
     const token = scanJavascriptToken(source, index, memberProperty);
     index = token.end;
     regexMayFollow = token.regexMayFollow;
     memberProperty = token.memberProperty;
+    pendingControlHeader = token.controlHeader;
   }
   return { closed: false, end: source.length, nestedTemplate };
 }
@@ -236,6 +262,8 @@ function templateLiteralSurfaces(source) {
   let index = 0;
   let regexMayFollow = true;
   let memberProperty = false;
+  let pendingControlHeader = false;
+  const parentheses = [];
   while (index < source.length) {
     const character = source[index];
     if (/\s/.test(character)) { index += 1; continue; }
@@ -243,6 +271,7 @@ function templateLiteralSurfaces(source) {
       index = skipJavascriptString(source, index, character);
       regexMayFollow = false;
       memberProperty = false;
+      pendingControlHeader = false;
       continue;
     }
     if (character === '/' && source[index + 1] === '/') {
@@ -257,21 +286,39 @@ function templateLiteralSurfaces(source) {
       index = skipJavascriptRegex(source, index);
       regexMayFollow = false;
       memberProperty = false;
+      pendingControlHeader = false;
       continue;
     }
-    if (character === '\\') { index += 2; memberProperty = false; continue; }
+    if (character === '\\') { index += 2; memberProperty = false; pendingControlHeader = false; continue; }
     if (character === '`') {
       const template = scanTemplateLiteral(source, index);
       if (template.closed && template.supported) surfaces.push(template.surface);
       index = template.end;
       regexMayFollow = false;
       memberProperty = false;
+      pendingControlHeader = false;
+      continue;
+    }
+    if (character === '(') {
+      parentheses.push(pendingControlHeader);
+      index += 1;
+      regexMayFollow = true;
+      memberProperty = false;
+      pendingControlHeader = false;
+      continue;
+    }
+    if (character === ')') {
+      regexMayFollow = parentheses.pop() === true;
+      index += 1;
+      memberProperty = false;
+      pendingControlHeader = false;
       continue;
     }
     const token = scanJavascriptToken(source, index, memberProperty);
     index = token.end;
     regexMayFollow = token.regexMayFollow;
     memberProperty = token.memberProperty;
+    pendingControlHeader = token.controlHeader;
   }
   return surfaces;
 }
