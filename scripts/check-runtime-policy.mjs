@@ -67,6 +67,14 @@ function expandedLiterals(source) {
   return expanded;
 }
 
+function expandedTemplateSubstitutions(surface) {
+  const fixedSubstitution = new RegExp(`\\$\\{${javascriptTokenGap}(['"])([^'"\\\\]*)\\1${javascriptTokenGap}\\}`, 'g');
+  return surface.replace(fixedSubstitution, (all, _quote, value, offset, input) => {
+    const escapes = input.slice(0, offset).match(/\\+$/)?.[0].length || 0;
+    return escapes % 2 ? all : value;
+  });
+}
+
 function expandedKnownReceivers(source) {
   let expanded = source;
   const groupedKnownReceiver = new RegExp(`\\(${javascriptTokenGap}(process|Module|module|globalThis)${javascriptTokenGap}\\)`, 'g');
@@ -90,14 +98,118 @@ function normalizeLiteralShellWords(surface) {
   return normalized.replace(/\$(?=["'])/g, '').replace(/["']/g, '');
 }
 
+function knownShellReference(surface, offset, known) {
+  const reference = surface.slice(offset).match(/^\$\{([A-Za-z_][A-Za-z0-9_]*)\}|^\$([A-Za-z_][A-Za-z0-9_]*)/);
+  if (!reference) return null;
+  const name = reference[1] || reference[2];
+  if (!known.has(name)) return null;
+  return { value: known.get(name), end: offset + reference[0].length };
+}
+
+function fixedShellWord(surface, known, stopAtWhitespace = false) {
+  let value = '';
+  let quote = null;
+  let index = 0;
+  while (index < surface.length) {
+    const character = surface[index];
+    if (quote === "'") {
+      if (character === "'") quote = null;
+      else value += character;
+      index += 1;
+      continue;
+    }
+    if (quote === '"') {
+      if (character === '"') { quote = null; index += 1; continue; }
+      if (character === '`') return null;
+      if (character === '$') {
+        const reference = knownShellReference(surface, index, known);
+        if (!reference) return null;
+        value += reference.value;
+        index = reference.end;
+        continue;
+      }
+      if (character === '\\') {
+        if (index + 1 >= surface.length) return null;
+        const escaped = surface[index + 1];
+        value += /[$`"\\]/.test(escaped) ? escaped : `\\${escaped}`;
+        index += 2;
+        continue;
+      }
+      value += character;
+      index += 1;
+      continue;
+    }
+    if (/\s/.test(character)) return stopAtWhitespace ? { value, end: index } : null;
+    if (character === "'" || character === '"') { quote = character; index += 1; continue; }
+    if (character === '$') {
+      const reference = knownShellReference(surface, index, known);
+      if (!reference) return null;
+      value += reference.value;
+      index = reference.end;
+      continue;
+    }
+    if (character === '`' || /[;&|<>()*?\[\]{}~]/.test(character)) return null;
+    if (character === '\\') {
+      if (index + 1 >= surface.length) return null;
+      value += surface[index + 1];
+      index += 2;
+      continue;
+    }
+    value += character;
+    index += 1;
+  }
+  return quote ? null : { value, end: index };
+}
+
+function straightLineShellCommandWords(source) {
+  const known = new Map();
+  const commands = [];
+  let controlDepth = 0;
+  for (const rawLine of source.split(/\r\n|[\n\r\u2028\u2029]/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const opensControl = /^(?:if|for|while|until|case|select)\b/.test(line)
+      || /^(?:function\s+[A-Za-z_][A-Za-z0-9_]*(?:\s*\(\s*\))?|[A-Za-z_][A-Za-z0-9_]*\s*\(\s*\))\s*\{/.test(line)
+      || line === '{' || line === '(';
+    const closesControl = /^(?:fi|done|esac)\b/.test(line) || line === '}' || line === ')';
+    if (controlDepth || opensControl) {
+      if (opensControl) controlDepth += 1;
+      if (closesControl && controlDepth) controlDepth -= 1;
+      known.clear();
+      continue;
+    }
+    const assignment = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
+    if (assignment) {
+      const [, name, right] = assignment;
+      const resolved = fixedShellWord(right, known);
+      if (resolved && resolved.end === right.length) known.set(name, resolved.value);
+      else known.delete(name);
+      continue;
+    }
+    const unsupportedAssignment = line.match(/^([A-Za-z_][A-Za-z0-9_]*)(?:\+|\[[^\]]*\])?=/);
+    if (unsupportedAssignment) { known.delete(unsupportedAssignment[1]); continue; }
+    const unset = line.match(/^unset(?:\s+--)?((?:\s+[A-Za-z_][A-Za-z0-9_]*)+)\s*$/);
+    if (unset) {
+      for (const name of unset[1].trim().split(/\s+/)) known.delete(name);
+      continue;
+    }
+    if (/^unset\b/.test(line)) { known.clear(); continue; }
+    const command = fixedShellWord(line, known, true);
+    if (command?.value) commands.push(command.value);
+    known.clear();
+  }
+  return commands;
+}
+
 function commandViolations(path, source) {
   const violations = [];
   for (const match of source.matchAll(/\\(?:\r\n|[\n\r\u2028\u2029])/g)) {
     violations.push({ path, rule: 'command-obfuscation', match: match[0] });
   }
   const surfaces = path.endsWith('.sh')
-    ? [source]
-    : [...expandedLiterals(source).matchAll(/(["'`])((?:\\.|(?!\1)[^\\\r\n])*)\1/g)].map(match => match[2]);
+    ? [source, ...straightLineShellCommandWords(source)]
+    : [...expandedLiterals(source).matchAll(/(["'`])((?:\\.|(?!\1)[^\\\r\n])*)\1/g)]
+      .map(match => match[1] === '`' ? expandedTemplateSubstitutions(match[2]) : match[2]);
   for (const surface of surfaces) {
     for (const match of surface.matchAll(/\$'/g)) {
       violations.push({ path, rule: 'command-obfuscation', match: match[0] });

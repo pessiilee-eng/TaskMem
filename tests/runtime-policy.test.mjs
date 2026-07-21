@@ -394,6 +394,56 @@ test('runtime policy does not merge literals across separate block-comment termi
 });
 
 for (const [label, path, source] of [
+  ['JavaScript template double-quoted fixed substitution', 'lib/bad.mjs', "execSync(`cu${\"rl\"} --fail https://example.invalid`);\n"],
+  ['JavaScript template single-quoted fixed substitution with comment gaps', 'lib/bad.mjs', "execSync(`wg${/* before */'et'/* after */} --quiet https://example.invalid`);\n"],
+  ['JavaScript template fixed concatenation substitution', 'lib/bad.mjs', "execSync(`n${/* before */('' + 'c')/* after */} -vz example.invalid 443`);\n"],
+  ['JavaScript template nested fixed concatenation substitution', 'lib/bad.mjs', "execSync(`s${/* before */(('s' + ''))/* after */}h -T git@example.invalid`);\n"],
+  ['shell straight-line self-reassignment with braced reference', 'adapters/bad.sh', '#!/bin/sh\nclient=cu\nclient="${client}rl"\n"$client" --fail https://example.invalid\n'],
+  ['shell straight-line self-reassignment with unbraced reference', 'adapters/bad.sh', '#!/bin/sh\nclient=n\nclient=$client"c"\n${client} -vz example.invalid 443\n'],
+  ['shell straight-line adjacent quote fragments', 'adapters/bad.sh', "#!/bin/sh\nclient=s\nclient=\"${client}\"'c'\nclient=${client}p\n\"${client}\" file git@example.invalid:/tmp/file\n"],
+  ['shell straight-line absolute command composition', 'adapters/bad.sh', "#!/bin/sh\nclient=/usr/bin/so\nclient=${client}'cat'\n\"$client\" TCP:example.invalid:443 STDIO\n"],
+]) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', [path]: source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === 'network-command'), true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
+for (const [label, path, source] of [
+  ['JavaScript template longer fixed command name', 'lib/value.mjs', "execSync(`cu${\"rled\"} --version`);\n"],
+  ['JavaScript template dynamic identifier substitution', 'lib/value.mjs', "execSync(`cu${suffix} --version`);\n"],
+  ['JavaScript template mixed fixed and dynamic substitution', 'lib/value.mjs', "execSync(`cu${'r' + suffix} --version`);\n"],
+  ['JavaScript template escaped substitution text', 'lib/value.mjs', "execSync(`cu\\${\"rl\"} --version`);\n"],
+  ['shell straight-line longer command name', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nclient="${client}rled"\n"$client" --version\n'],
+  ['shell command-substitution reassignment', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nclient="${client}$(printf rl)"\n"$client" --version\n'],
+  ['shell parameter-operator reassignment', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nclient="${client}${suffix:-rl}"\n"$client" --version\n'],
+  ['shell external-value reassignment', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nclient="${client}${EXTERNAL_SUFFIX}"\n"$client" --version\n'],
+  ['shell arithmetic reassignment', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nclient="${client}$((value + 1))"\n"$client" --version\n'],
+  ['shell array reassignment', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nclient=("${client}" rl)\n"$client" --version\n'],
+  ['shell conditional reassignment', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nif condition; then\n  client="${client}rl"\nfi\n"$client" --version\n'],
+  ['shell function-local reassignment', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nbuild_client() {\n  client="${client}rl"\n}\nbuild_client\n"$client" --version\n'],
+  ['shell unset before reassignment', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nunset client\nclient="${client}rl"\n"$client" --version\n'],
+  ['shell function-keyword reassignment', 'adapters/value.sh', '#!/bin/bash\nfunction build_client {\n  client=cu\n  client="${client}rl"\n  "$client" --version\n}\n'],
+  ['shell subshell reassignment', 'adapters/value.sh', '#!/bin/sh\n(\n  client=cu\n  client="${client}rl"\n  "$client" --version\n)\n'],
+  ['shell multi-name unset before reassignment', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nsuffix=rl\nunset suffix client\nclient="${client}rl"\n"$client" --version\n'],
+]) {
+  test(`runtime policy accepts ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', [path]: source });
+    try {
+      const result = run(fx.tarball);
+      assert.equal(result.status, 0, result.stderr || result.stdout);
+      assert.equal(JSON.parse(result.stdout).ok, true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
+for (const [label, path, source] of [
   ['shell LF line continuation', 'adapters/bad.sh', '#!/bin/sh\ncu\\\nrl --fail https://example.invalid\n'],
   ['shell absolute LF line continuation', 'adapters/bad.sh', '#!/bin/sh\n/usr/bin/cu\\\nrl --fail https://example.invalid\n'],
   ['shell CRLF line continuation', 'adapters/bad.sh', '#!/bin/sh\r\ncu\\\r\nrl --fail https://example.invalid\r\n'],
