@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, existsSync, fsyncSync, ftruncateSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, fstatSync, fsyncSync, ftruncateSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -498,6 +498,61 @@ test('explicit owned proposal consumption requires a private directory and occur
   } finally { fx.cleanup(); }
 });
 
+test('owned proposal consumption rejects an initially hard-linked inode without changing either path', async () => {
+  const fx = cliFixture();
+  try {
+    const ownedDirectory = join(fx.home, 'taskmem-owned-initial-hard-link');
+    mkdirSync(ownedDirectory, { mode: 0o700 });
+    const owned = join(ownedDirectory, 'activation.json');
+    const persistent = join(fx.home, 'persistent-proposal.json');
+    const bytes = Buffer.from(`${JSON.stringify(fx.proposal)}\n`);
+    writeFileSync(persistent, bytes, { mode: 0o600 });
+    linkSync(persistent, owned);
+    assert.equal(lstatSync(owned).nlink, 2);
+
+    assert.notEqual(await runTaskmemCli([
+      'activate', '--consume-proposal-file', owned, '--dry-run', '--json',
+    ], fx.io), 0);
+    assert.deepEqual(readFileSync(owned), bytes);
+    assert.deepEqual(readFileSync(persistent), bytes);
+    assert.equal(existsSync(join(fx.projects, fx.proposal.slug)), false);
+    assert.match(fx.chunks.stderr, /hard link|link count|exclusive/i);
+  } finally { fx.cleanup(); }
+});
+
+test('owned proposal consumption rejects a hard link introduced after descriptor inspection and before erasure', async () => {
+  const fx = cliFixture();
+  try {
+    const ownedDirectory = join(fx.home, 'taskmem-owned-late-hard-link');
+    mkdirSync(ownedDirectory, { mode: 0o700 });
+    const owned = join(ownedDirectory, 'activation.json');
+    const persistent = join(fx.home, 'persistent-late-proposal.json');
+    const bytes = Buffer.from(`${JSON.stringify(fx.proposal)}\n`);
+    writeFileSync(owned, bytes, { mode: 0o600 });
+    const plan = planActivation(fx.proposal, fx.context);
+    let descriptorInspections = 0;
+    fx.io.context = {
+      ...fx.context,
+      proposalFs: {
+        fstatSync(fd) {
+          descriptorInspections += 1;
+          if (descriptorInspections === 2) linkSync(owned, persistent);
+          return fstatSync(fd);
+        },
+      },
+    };
+
+    assert.notEqual(await runTaskmemCli([
+      'activate', '--consume-proposal-file', owned, '--confirm-plan', plan.plan_sha256, '--json',
+    ], fx.io), 0);
+    assert.equal(descriptorInspections, 2);
+    assert.deepEqual(readFileSync(owned), bytes);
+    assert.deepEqual(readFileSync(persistent), bytes);
+    assert.equal(existsSync(plan.root), false);
+    assert.match(fx.chunks.stderr, /hard link|link count|exclusive|identity/i);
+  } finally { fx.cleanup(); }
+});
+
 test('owned proposal consumption refuses a path replacement and preserves the replacement', async () => {
   const fx = cliFixture();
   try {
@@ -661,5 +716,6 @@ test('matching owned proposal consumption retains the original inode as an empty
     assert.equal(tombstone.ino, originalIdentity.ino);
     assert.equal(tombstone.uid, process.getuid());
     assert.equal(tombstone.mode & 0o777, 0o600);
+    assert.equal(tombstone.nlink, 1);
   } finally { fx.cleanup(); }
 });

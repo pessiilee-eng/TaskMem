@@ -96,7 +96,7 @@ function privateProposalDirectory(path) {
 
 function assertProposalIdentity(entry, expected, label) {
   if (!entry.isFile() || entry.dev !== expected.dev || entry.ino !== expected.ino
-    || entry.uid !== expected.uid || (entry.mode & 0o777) !== 0o600) {
+    || entry.uid !== expected.uid || (entry.mode & 0o777) !== 0o600 || entry.nlink !== 1) {
     throw new TaskmemError(`${label} changed identity before secure consumption`);
   }
 }
@@ -139,6 +139,7 @@ function readProposal(args, context = {}) {
     if ((identity.mode & 0o777) !== 0o600) throw new TaskmemError('Proposal file permissions must be exactly 0600');
     const uid = process.getuid?.();
     if (uid === undefined || identity.uid !== uid) throw new TaskmemError('Proposal file must be owned by the current user');
+    if (hasOwnedFile && identity.nlink !== 1) throw new TaskmemError('Owned proposal file must have exactly one hard link');
     if (identity.size > PROPOSAL_FILE_BYTE_LIMIT) {
       throw new TaskmemError(`Proposal file exceeds the ${PROPOSAL_FILE_BYTE_LIMIT}-byte limit`);
     }
@@ -159,15 +160,17 @@ function readProposal(args, context = {}) {
       try { currentFd = openForConsume(path, fsConstants.O_RDWR | (fsConstants.O_NOFOLLOW || 0)); }
       catch (error) { throw new TaskmemError(`Owned proposal file changed before secure consumption: ${error.message}`); }
       try {
-        assertProposalIdentity(fstatSync(currentFd), expected, 'Owned proposal file');
+        const inspect = context.proposalFs?.fstatSync || fstatSync;
+        assertProposalIdentity(inspect(currentFd), expected, 'Owned proposal file');
         const rebound = directEntry(path);
         if (!rebound) throw new TaskmemError('Owned proposal pathname disappeared before descriptor erasure');
         assertProposalIdentity(rebound, expected, 'Owned proposal pathname');
+        assertProposalIdentity(inspect(currentFd), expected, 'Owned proposal descriptor before erasure');
         const erase = context.proposalFs?.ftruncateSync || ftruncateSync;
         erase(currentFd, 0);
         const sync = context.proposalFs?.fsyncSync || fsyncSync;
         sync(currentFd);
-        const erased = fstatSync(currentFd);
+        const erased = inspect(currentFd);
         assertProposalIdentity(erased, expected, 'Owned proposal descriptor');
         if (erased.size !== 0) throw new TaskmemError('Owned proposal descriptor was not erased');
         const tombstone = directEntry(path);
