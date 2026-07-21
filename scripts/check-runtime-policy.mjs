@@ -46,9 +46,13 @@ function scanSource(path, source) {
     ['network-module', new RegExp(`(?:from\\s*|import\\s*(?:\\(\\s*)?|require\\s*\\(\\s*)['\"]${networkModules}['\"]`, 'g')],
     ['network-global', /\b(?:fetch|WebSocket|EventSource)\b|globalThis\s*\[\s*['"](?:fetch|WebSocket|EventSource)['"]\s*\]/g],
     ['network-command', /['"](?:\/(?:usr\/)?bin\/)?(?:curl|wget|nc|ssh|scp|socat)['"]/g],
+    ['commonjs-loader-capability', /\brequire\b/g],
     ['module-loader-factory', /\bcreateRequire\b/g],
-    ['module-loader-alias', /\b[A-Za-z_$][\w$]*\s*=\s*require\b/g],
     ['builtin-module-loader', /\b(?:process\s*\.\s*)?getBuiltinModule\b/g],
+    ['node-internal-binding', /\bprocess\s*\.\s*(?:binding|_linkedBinding|dlopen|mainModule)\b/g],
+    ['node-module-loader', /\b(?:Module|module)\s*\./g],
+    ['runtime-code-generation', /\b(?:eval|Function)\b|\.\s*constructor\b/g],
+    ['computed-capability-access', /\b(?:process|module|globalThis)\s*\[/g],
   ];
   for (const [rule, pattern] of checks) {
     for (const match of expanded.matchAll(pattern)) violations.push({ path, rule, match: match[0] });

@@ -82,6 +82,19 @@ for (const [label, source] of [
   ['createRequire alias loader', "import { createRequire } from 'node:module';\nconst load = createRequire(import.meta.url);\nload('node:net');\n"],
   ['later require alias assignment', "let load;\nload = require;\nload('node:net');\n"],
   ['process getBuiltinModule alias', "const load = process.getBuiltinModule;\nload('node:net');\n"],
+  ['module require bind', "const load = module.require.bind(module);\nload('node:net');\n"],
+  ['destructured module require', "const { require: load } = module;\nload('node:net');\n"],
+  ['require passed as an argument', "acceptLoader(require);\n"],
+  ['computed process builtin loader', "const left = 'getBuiltin'; const right = 'Module';\nprocess[left + right]('node:net');\n"],
+  ['process binding', "process.binding('tcp_wrap');\n"],
+  ['process linked binding', "process._linkedBinding('tcp_wrap');\n"],
+  ['Module internal load', "Module._load('node:net');\n"],
+  ['module constructor load', "module.constructor._load('node:net');\n"],
+  ['eval code generation', "eval(source);\n"],
+  ['Function code generation', "const Build = Function;\nBuild(source);\n"],
+  ['computed process access', "process[key];\n"],
+  ['computed module access', "module[key];\n"],
+  ['computed globalThis access', "globalThis[key];\n"],
 ]) {
   test(`runtime policy rejects ${label}`, () => {
     const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
