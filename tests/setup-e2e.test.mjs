@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { applySetupPlan, applyUninstallPlan, buildSetupPlan, buildUninstallPlan, doctorTaskmem, recoverInterruptedUninstall } from '../lib/setup.mjs';
+import { applyRecoveryPlan, applySetupPlan, applyUninstallPlan, buildRecoveryPlan, buildSetupPlan, buildUninstallPlan, doctorTaskmem, recoverInterruptedUninstall } from '../lib/setup.mjs';
 
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -156,6 +157,35 @@ function crashUninstall(fx, crashAt) {
   assert.equal(child.status, 86, child.stderr || child.stdout);
 }
 
+function crashRecovery(fx, crashAt) {
+  const moduleUrl = new URL('../lib/setup.mjs', import.meta.url).href;
+  const payload = JSON.stringify({ args: fx.args, context: fx.context, crashAt });
+  const source = `const api = await import(${JSON.stringify(moduleUrl)}); const value = JSON.parse(process.argv[1]); try { api.recoverInterruptedUninstall(value.args, { ...value.context, uninstallCrashAt: value.crashAt }); } catch (error) { if (!error.simulatedCrash) throw error; process.exit(86); }`;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', source, payload], { encoding: 'utf8' });
+  assert.equal(child.status, 86, child.stderr || child.stdout);
+}
+
+function crashSetup(fx, crashAt) {
+  const moduleUrl = new URL('../lib/setup.mjs', import.meta.url).href;
+  const payload = JSON.stringify({ args: fx.args, context: fx.context, crashAt });
+  const source = `const api = await import(${JSON.stringify(moduleUrl)}); const value = JSON.parse(process.argv[1]); const plan = api.buildSetupPlan(value.args, value.context); try { api.applySetupPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, { ...value.context, transaction: { crashAt: value.crashAt } }); } catch (error) { if (!/simulated process death/i.test(error.message)) throw error; process.exit(86); }`;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', source, payload], { encoding: 'utf8' });
+  assert.equal(child.status, 86, child.stderr || child.stdout);
+}
+
+function sorted(value) {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])]));
+  return value;
+}
+
+function reboundJournal(journal) {
+  const copy = structuredClone(journal);
+  delete copy.binding_sha256;
+  journal.binding_sha256 = `sha256:${createHash('sha256').update(JSON.stringify(sorted(copy))).digest('hex')}`;
+  return journal;
+}
+
 for (const crashAt of ['after-provider', 'after-launcher', 'after-runtime']) {
   test(`real child death at ${crashAt} is detected and deterministically rolled back`, () => {
     const fx = installedFixture();
@@ -203,6 +233,101 @@ test('initial atomic journal temp is promoted, while ambiguous candidates are pr
   } finally { fx.cleanup(); }
 });
 
+test('uninstall recovery refuses an illegal generation-plus-one journal successor', () => {
+  const fx = installedFixture();
+  try {
+    crashUninstall(fx, 'after-provider');
+    const journalName = readdirSync(fx.home).find(name => name.endsWith('.uninstall-journal.json'));
+    const journalPath = join(fx.home, journalName);
+    const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
+    const successor = reboundJournal({ ...journal, generation: journal.generation + 1, phase: 'committing' });
+    const tempPath = `${journalPath}.tmp-${journal.transaction_id}`;
+    writeFileSync(tempPath, `${JSON.stringify(successor, null, 2)}\n`, { mode: 0o600 });
+    assert.throws(() => recoverInterruptedUninstall(fx.args, fx.context), /successor|transition|immutable/i);
+    assert.equal(existsSync(journalPath), true);
+    assert.equal(existsSync(tempPath), true);
+  } finally { fx.cleanup(); }
+});
+
+for (const aliasKind of ['live', 'dangling']) {
+  test(`uninstall recovery rejects an intermediate ${aliasKind} ancestor alias and preserves evidence`, () => {
+    const fx = installedFixture();
+    const outside = aliasKind === 'live' ? mkdtempSync(join(tmpdir(), 'taskmem-alias-outside-')) : join(fx.home, 'missing-alias-target');
+    try {
+      crashUninstall(fx, 'after-provider');
+      const original = join(fx.home, '.codex');
+      const moved = join(fx.home, '.codex-real');
+      renameSync(original, moved);
+      symlinkSync(outside, original);
+      assert.throws(() => recoverInterruptedUninstall(fx.args, fx.context), /ancestor|symbolic|alias|contain/i);
+      assert.ok(readdirSync(fx.home).some(name => name.includes('uninstall-journal')));
+      assert.ok(readdirSync(fx.home).some(name => name.includes('uninstall-backup')));
+    } finally {
+      if (aliasKind === 'live') rmSync(outside, { recursive: true, force: true });
+      fx.cleanup();
+    }
+  });
+}
+
+for (const crashAt of ['after-forward-temp-codex', 'after-forward-rename-codex']) {
+  test(`provider forward artifact recovery converges after real child death at ${crashAt}`, () => {
+    const fx = installedFixture();
+    try {
+      crashUninstall(fx, crashAt);
+      if (crashAt === 'after-forward-temp-codex') {
+        const backup = readdirSync(fx.home).find(name => name.includes('uninstall-backup'));
+        assert.equal(lstatSync(join(fx.home, backup)).mode & 0o777, 0o700);
+        assert.equal(lstatSync(join(fx.home, backup, 'forward-0')).mode & 0o777, 0o600);
+      }
+      assert.equal(recoverInterruptedUninstall(fx.args, fx.context).action, 'rolled-back-interrupted-uninstall');
+      assert.equal(doctorTaskmem(fx.args, fx.context).ok, true);
+      assert.deepEqual(readdirSync(dirname(fx.agents)).filter(name => name.includes('taskmem-uninstall')), []);
+    } finally { fx.cleanup(); }
+  });
+}
+
+for (const crashAt of ['after-rollback-temp-codex', 'after-rollback-rename-codex']) {
+  test(`provider rollback artifact recovery converges after real child death at ${crashAt}`, () => {
+    const fx = installedFixture();
+    try {
+      crashUninstall(fx, 'after-provider');
+      crashRecovery(fx, crashAt);
+      if (crashAt === 'after-rollback-temp-codex') {
+        const backup = readdirSync(fx.home).find(name => name.includes('uninstall-backup'));
+        assert.equal(lstatSync(join(fx.home, backup, 'rollback-0')).mode & 0o777, 0o600);
+      }
+      assert.equal(recoverInterruptedUninstall(fx.args, fx.context).action, 'rolled-back-interrupted-uninstall');
+      assert.equal(doctorTaskmem(fx.args, fx.context).ok, true);
+    } finally { fx.cleanup(); }
+  });
+}
+
+test('doctor distinguishes interrupted setup and uninstall recovery commands without writing', () => {
+  const fx = installedFixture();
+  try {
+    crashUninstall(fx, 'after-launcher');
+    const before = readdirSync(fx.home).sort();
+    const uninstall = doctorTaskmem(fx.args, fx.context);
+    assert.equal(uninstall.runtime, 'interrupted');
+    assert.equal(uninstall.interruption, 'uninstall');
+    assert.match(uninstall.pending_actions[0], /taskmem uninstall/);
+    assert.deepEqual(readdirSync(fx.home).sort(), before);
+  } finally { fx.cleanup(); }
+});
+
+test('doctor identifies interrupted setup evidence and directs setup recovery without writing', () => {
+  const fx = installedFixture();
+  try {
+    crashSetup(fx, 'after-codex');
+    const before = readdirSync(fx.home).sort();
+    const setup = doctorTaskmem(fx.args, fx.context);
+    assert.equal(setup.runtime, 'interrupted');
+    assert.equal(setup.interruption, 'setup');
+    assert.match(setup.pending_actions[0], /taskmem setup/);
+    assert.deepEqual(readdirSync(fx.home).sort(), before);
+  } finally { fx.cleanup(); }
+});
+
 test('recovery reclaims dead locks but preserves canonical live-owner locks', () => {
   const fx = installedFixture();
   try {
@@ -237,5 +362,54 @@ test('real child death in committing phase completes uninstall instead of restor
     assert.equal(recovered.action, 'completed-interrupted-uninstall');
     assert.equal(existsSync(join(fx.home, '.taskmem')), false);
     assert.equal(existsSync(join(fx.home, '.local', 'bin', 'taskmem')), false);
+  } finally { fx.cleanup(); }
+});
+
+test('interrupted uninstall recovery is deterministic, write-free until exact confirmation, and recovery-only', () => {
+  const fx = installedFixture();
+  try {
+    crashUninstall(fx, 'after-launcher');
+    const before = {
+      runtime: existsSync(join(fx.home, '.taskmem')),
+      launcher: existsSync(join(fx.home, '.local', 'bin', 'taskmem')),
+      agents: readFileSync(fx.agents, 'utf8'),
+    };
+    const first = buildRecoveryPlan(fx.args, fx.context);
+    const second = buildRecoveryPlan(fx.args, fx.context);
+    assert.deepEqual(first, second);
+    assert.equal(first.kind, 'taskmem.recovery-plan');
+    assert.equal(first.recovery_type, 'uninstall');
+    assert.equal(JSON.stringify(first).includes('keep this unrelated rule'), false);
+    assert.throws(() => applyRecoveryPlan(first, { confirmedPlanSha256: `sha256:${'0'.repeat(64)}` }, fx.context), /confirmation digest/i);
+    assert.deepEqual({
+      runtime: existsSync(join(fx.home, '.taskmem')),
+      launcher: existsSync(join(fx.home, '.local', 'bin', 'taskmem')),
+      agents: readFileSync(fx.agents, 'utf8'),
+    }, before);
+    const recovered = applyRecoveryPlan(first, { confirmedPlanSha256: first.plan_sha256 }, fx.context);
+    assert.equal(recovered.recovered, true);
+    assert.equal(existsSync(join(fx.home, '.taskmem')), true);
+    assert.equal(existsSync(join(fx.home, '.local', 'bin', 'taskmem')), true);
+    assert.equal(buildRecoveryPlan(fx.args, fx.context), null);
+  } finally { fx.cleanup(); }
+});
+
+test('uninstall holds the lock across final recomputation and refuses post-lock drift', () => {
+  const fx = installedFixture();
+  try {
+    const plan = buildUninstallPlan(fx.args, fx.context);
+    let changed = false;
+    assert.throws(() => applyUninstallPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, {
+      ...fx.context,
+      onUninstallEvent(label) {
+        if (label === 'lock-closed' && !changed) {
+          changed = true;
+          writeFileSync(fx.agents, `${readFileSync(fx.agents, 'utf8')}post-lock drift\n`);
+        }
+      },
+    }), /drift|current uninstall plan|managed/i);
+    assert.equal(existsSync(plan.taskmem_home), true);
+    assert.equal(existsSync(plan.bin_target), true);
+    assert.equal(existsSync(`${plan.taskmem_home}.setup.lock`), false);
   } finally { fx.cleanup(); }
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,7 +75,7 @@ test('TTY setup prints preview and prompt to stderr and accepts the exact digest
   } finally { fx.cleanup(); }
 });
 
-test('CLI uninstall rerun recovers a dead child then requires and accepts the current exact digest', async () => {
+test('CLI uninstall recovery confirmation performs recovery only before a fresh confirmed uninstall', async () => {
   const fx = fixture();
   try {
     assert.equal(await runTaskmemCli(['setup', '--agents', 'codex', '--dry-run', '--json'], fx.io), 0);
@@ -83,7 +83,6 @@ test('CLI uninstall rerun recovers a dead child then requires and accepts the cu
     fx.chunks.stdout = '';
     assert.equal(await runTaskmemCli(['setup', '--agents', 'codex', '--confirm-plan', setupDigest, '--json'], fx.io), 0);
     const args = { agents: 'codex', env: fx.io.env, home: fx.home };
-    const uninstall = buildUninstallPlan(args, fx.io.context);
     const moduleUrl = new URL('../lib/setup.mjs', import.meta.url).href;
     const payload = JSON.stringify({ args, context: fx.io.context });
     const source = `const api = await import(${JSON.stringify(moduleUrl)}); const value = JSON.parse(process.argv[1]); const plan = api.buildUninstallPlan(value.args, value.context); try { api.applyUninstallPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, { ...value.context, uninstallCrashAt: 'after-launcher' }); } catch (error) { if (!error.simulatedCrash) throw error; process.exit(86); }`;
@@ -91,8 +90,76 @@ test('CLI uninstall rerun recovers a dead child then requires and accepts the cu
     assert.equal(child.status, 86, child.stderr || child.stdout);
     fx.chunks.stdout = '';
     fx.chunks.stderr = '';
-    const code = await runTaskmemCli(['uninstall', '--confirm-plan', uninstall.plan_sha256, '--json'], fx.io);
-    assert.equal(code, 0, fx.chunks.stderr);
+    assert.equal(await runTaskmemCli(['uninstall', '--dry-run', '--json'], fx.io), 0);
+    const recoveryDigest = JSON.parse(fx.chunks.stdout).plan_sha256;
+    fx.chunks.stdout = '';
+    assert.equal(await runTaskmemCli(['uninstall', '--confirm-plan', recoveryDigest, '--json'], fx.io), 0, fx.chunks.stderr);
+    assert.equal(JSON.parse(fx.chunks.stdout).recovered, true);
+    assert.equal(existsSync(join(fx.home, '.taskmem')), true);
+    fx.chunks.stdout = '';
+    assert.equal(await runTaskmemCli(['uninstall', '--dry-run', '--json'], fx.io), 0);
+    const uninstallDigest = JSON.parse(fx.chunks.stdout).plan_sha256;
+    fx.chunks.stdout = '';
+    assert.equal(await runTaskmemCli(['uninstall', '--confirm-plan', uninstallDigest, '--json'], fx.io), 0, fx.chunks.stderr);
     assert.equal(JSON.parse(fx.chunks.stdout).uninstalled, true);
+  } finally { fx.cleanup(); }
+});
+
+test('interrupted setup CLI preview and no-confirm are write-free, then confirmed recovery is recovery-only', async () => {
+  const fx = fixture();
+  try {
+    const args = { agents: 'codex', env: fx.io.env, home: fx.home };
+    const moduleUrl = new URL('../lib/setup.mjs', import.meta.url).href;
+    const payload = JSON.stringify({ args, context: fx.io.context });
+    const source = `const api = await import(${JSON.stringify(moduleUrl)}); const value = JSON.parse(process.argv[1]); const plan = api.buildSetupPlan(value.args, value.context); try { api.applySetupPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, { ...value.context, transaction: { crashAt: 'after-codex' } }); } catch (error) { if (!/simulated process death/i.test(error.message)) throw error; process.exit(86); }`;
+    assert.equal(spawnSync(process.execPath, ['--input-type=module', '-e', source, payload]).status, 86);
+    const evidenceBefore = readdirSync(fx.home).sort();
+    assert.equal(await runTaskmemCli(['setup', '--agents', 'codex', '--dry-run', '--json'], fx.io), 0);
+    const recovery = JSON.parse(fx.chunks.stdout);
+    assert.equal(recovery.kind, 'taskmem.recovery-plan');
+    assert.equal(recovery.recovery_type, 'setup');
+    assert.deepEqual(readdirSync(fx.home).sort(), evidenceBefore);
+    fx.chunks.stdout = '';
+    fx.chunks.stderr = '';
+    assert.notEqual(await runTaskmemCli(['setup', '--agents', 'codex', '--json'], fx.io), 0);
+    assert.deepEqual(readdirSync(fx.home).sort(), evidenceBefore);
+    fx.chunks.stdout = '';
+    fx.chunks.stderr = '';
+    assert.equal(await runTaskmemCli(['setup', '--agents', 'codex', '--confirm-plan', recovery.plan_sha256, '--json'], fx.io), 0);
+    assert.equal(JSON.parse(fx.chunks.stdout).recovered, true);
+    fx.chunks.stdout = '';
+    assert.equal(await runTaskmemCli(['setup', '--agents', 'codex', '--dry-run', '--json'], fx.io), 0);
+    assert.equal(JSON.parse(fx.chunks.stdout).kind, 'taskmem.setup-plan');
+  } finally { fx.cleanup(); }
+});
+
+test('interrupted uninstall CLI dry-run and no-confirm are zero-write recovery previews', async () => {
+  const fx = fixture();
+  try {
+    assert.equal(await runTaskmemCli(['setup', '--agents', 'codex', '--dry-run', '--json'], fx.io), 0);
+    const setupDigest = JSON.parse(fx.chunks.stdout).plan_sha256;
+    fx.chunks.stdout = '';
+    assert.equal(await runTaskmemCli(['setup', '--agents', 'codex', '--confirm-plan', setupDigest, '--json'], fx.io), 0);
+    const args = { agents: 'codex', env: fx.io.env, home: fx.home };
+    const moduleUrl = new URL('../lib/setup.mjs', import.meta.url).href;
+    const payload = JSON.stringify({ args, context: fx.io.context });
+    const source = `const api = await import(${JSON.stringify(moduleUrl)}); const value = JSON.parse(process.argv[1]); const plan = api.buildUninstallPlan(value.args, value.context); try { api.applyUninstallPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, { ...value.context, uninstallCrashAt: 'after-launcher' }); } catch (error) { if (!error.simulatedCrash) throw error; process.exit(86); }`;
+    assert.equal(spawnSync(process.execPath, ['--input-type=module', '-e', source, payload]).status, 86);
+    const evidenceBefore = readdirSync(fx.home).sort();
+    fx.chunks.stdout = '';
+    fx.chunks.stderr = '';
+    assert.equal(await runTaskmemCli(['uninstall', '--dry-run', '--json'], fx.io), 0);
+    const recovery = JSON.parse(fx.chunks.stdout);
+    assert.equal(recovery.kind, 'taskmem.recovery-plan');
+    assert.deepEqual(readdirSync(fx.home).sort(), evidenceBefore);
+    fx.chunks.stdout = '';
+    fx.chunks.stderr = '';
+    assert.notEqual(await runTaskmemCli(['uninstall', '--json'], fx.io), 0);
+    assert.deepEqual(readdirSync(fx.home).sort(), evidenceBefore);
+    fx.chunks.stdout = '';
+    fx.chunks.stderr = '';
+    assert.equal(await runTaskmemCli(['uninstall', '--confirm-plan', recovery.plan_sha256, '--json'], fx.io), 0);
+    assert.equal(JSON.parse(fx.chunks.stdout).recovered, true);
+    assert.equal(existsSync(join(fx.home, '.taskmem')), true);
   } finally { fx.cleanup(); }
 });

@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, runCli, TaskmemError } from '../lib/core.mjs';
 import { doctorTaskmem as doctorLegacy, installTaskmem, uninstallTaskmem as uninstallLegacy } from '../lib/install.mjs';
-import { applySetupPlan, applyUninstallPlan, buildSetupPlan, buildUninstallPlan, doctorTaskmem, recoverInterruptedUninstall } from '../lib/setup.mjs';
+import { applyRecoveryPlan, applySetupPlan, applyUninstallPlan, buildRecoveryPlan, buildSetupPlan, buildUninstallPlan, doctorTaskmem } from '../lib/setup.mjs';
 
 const coreOperations = new Map([
   ['init', 'init'], ['validate', 'validate'], ['resume', 'resume'], ['log', 'log'], ['checkpoint', 'log'],
@@ -49,14 +49,20 @@ function abbreviated(path, home) {
 function preview(plan, io) {
   const home = io.context?.home || io.env?.HOME || process.env.HOME;
   const lines = [
-    plan.kind === 'taskmem.setup-plan' ? 'TaskMem setup preview' : 'TaskMem uninstall preview',
+    plan.kind === 'taskmem.setup-plan' ? 'TaskMem setup preview'
+      : plan.kind === 'taskmem.recovery-plan' ? `TaskMem ${plan.recovery_type} recovery preview`
+        : 'TaskMem uninstall preview',
     `Plan: ${plan.plan_sha256}`,
   ];
-  for (const operation of plan.operations) {
-    const precondition = operation.precondition.exists
-      ? `${operation.precondition.type} sha256:${operation.precondition.sha256}`
-      : 'absent';
-    lines.push(`- ${operation.provider}: ${abbreviated(operation.path, home)} | ${operation.action} | before ${precondition} | ${operation.managed_region}`);
+  if (plan.kind === 'taskmem.recovery-plan') {
+    for (const item of plan.evidence) lines.push(`- evidence: ${abbreviated(item.path, home)} | ${item.state_sha256}`);
+  } else {
+    for (const operation of plan.operations) {
+      const precondition = operation.precondition.exists
+        ? `${operation.precondition.type} sha256:${operation.precondition.sha256}`
+        : 'absent';
+      lines.push(`- ${operation.provider}: ${abbreviated(operation.path, home)} | ${operation.action} | before ${precondition} | ${operation.managed_region}`);
+    }
   }
   io.stderr.write(`${lines.join('\n')}\n`);
 }
@@ -79,7 +85,7 @@ async function confirmed(plan, args, io) {
   if (!io.isTTY) throw new TaskmemError('Non-TTY mutation requires --confirm-plan with the exact current plan digest');
   preview(plan, io);
   const answer = String(await io.prompt('Apply this exact plan? Type yes to continue: ')).trim().toLowerCase();
-  if (answer !== 'yes') throw new TaskmemError('Setup was not confirmed');
+  if (answer !== 'yes') throw new TaskmemError('Mutation was not confirmed');
   return plan.plan_sha256;
 }
 
@@ -95,17 +101,21 @@ export async function runTaskmemCli(argv, io = processIo()) {
     let result;
     if (command === 'install') result = installTaskmem(args, context.env);
     else if (command === 'setup') {
-      const plan = buildSetupPlan({ ...args, env: context.env, home: context.home || context.env.HOME }, context);
+      const common = { ...args, env: context.env, home: context.home || context.env.HOME, recoveryTypeHint: 'setup' };
+      const recovery = buildRecoveryPlan(common, context);
+      const plan = recovery || buildSetupPlan(common, context);
       if (args['dry-run']) result = plan;
+      else if (recovery) result = applyRecoveryPlan(plan, { confirmedPlanSha256: await confirmed(plan, args, io) }, context);
       else result = applySetupPlan(plan, { confirmedPlanSha256: await confirmed(plan, args, io) }, context);
     } else if (command === 'doctor') {
       result = isLegacyInstall(args, io) ? doctorLegacy(args, context.env) : doctorTaskmem(args, context);
     } else if (command === 'uninstall') {
       if (isLegacyInstall(args, io)) result = uninstallLegacy(args, context.env);
       else {
-        recoverInterruptedUninstall(args, context);
-        const plan = buildUninstallPlan(args, context);
+        const recovery = buildRecoveryPlan({ ...args, recoveryTypeHint: 'uninstall' }, context);
+        const plan = recovery || buildUninstallPlan(args, context);
         if (args['dry-run']) result = plan;
+        else if (recovery) result = applyRecoveryPlan(plan, { confirmedPlanSha256: await confirmed(plan, args, io) }, context);
         else result = applyUninstallPlan(plan, { confirmedPlanSha256: await confirmed(plan, args, io) }, context);
       }
     } else if (command === '--version' || command === 'version') result = '0.1.0';

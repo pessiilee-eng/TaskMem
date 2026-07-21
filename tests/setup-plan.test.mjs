@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -99,5 +99,20 @@ test('planning refuses atomic journal temp candidates and dangling provider targ
     rmSync(agents);
     symlinkSync(join(fx.home, 'missing-provider-target'), agents);
     assert.throws(() => buildSetupPlan(fx.args, fx.context), /symbolic link|regular file/i);
+  } finally { fx.cleanup(); }
+});
+
+test('setup apply preserves an explicit second safe PATH launcher choice', () => {
+  const fx = fixture();
+  const second = join(fx.home, 'second-bin');
+  mkdirSync(second);
+  const context = { ...fx.context, env: { ...fx.env, PATH: `${join(fx.home, '.local', 'bin')}:${second}` } };
+  const args = { ...fx.args, env: context.env, binDir: second };
+  try {
+    const plan = buildSetupPlan(args, context);
+    assert.equal(plan.bin_target, join(realpathSync(fx.home), 'second-bin', 'taskmem'));
+    assert.equal(applySetupPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, context).ok, true);
+    assert.equal(existsSync(join(second, 'taskmem')), true);
+    assert.equal(existsSync(join(fx.home, '.local', 'bin', 'taskmem')), false);
   } finally { fx.cleanup(); }
 });
