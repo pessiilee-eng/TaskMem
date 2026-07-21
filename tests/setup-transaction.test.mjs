@@ -2498,3 +2498,133 @@ test('post-rename journal failure advances memory before a rollback crash publis
     rmSync(fx.root, { recursive: true, force: true });
   }
 });
+
+const preexistingJournalCases = [
+  ['valid regular recovery journal', ({ controls }) => [controls.journal]],
+  ['malformed regular bytes', ({ controls }) => {
+    writeMode(controls.journal, '{not-json\n', 0o600);
+    return [controls.journal];
+  }],
+  ['wrong mode', ({ controls }) => {
+    chmodSync(controls.journal, 0o640);
+    return [controls.journal];
+  }],
+  ['directory', ({ controls }) => {
+    rmSync(controls.journal, { force: true });
+    mkdirSync(controls.journal, { mode: 0o700 });
+    const sentinel = join(controls.journal, 'evidence');
+    writeMode(sentinel, 'directory journal evidence\n', 0o640);
+    return [controls.journal, sentinel];
+  }],
+  ['live alias', ({ fx, controls, originalJournalBytes }) => {
+    const target = join(fx.root, 'live-journal-target');
+    writeMode(target, originalJournalBytes, 0o600);
+    rmSync(controls.journal, { force: true });
+    symlinkSync(target, controls.journal);
+    return [controls.journal, target];
+  }],
+  ['dangling alias', ({ fx, controls }) => {
+    const target = join(fx.root, 'missing-journal-target');
+    rmSync(controls.journal, { force: true });
+    symlinkSync(target, controls.journal);
+    return [controls.journal, target];
+  }],
+  ['special entry', ({ controls }) => {
+    rmSync(controls.journal, { force: true });
+    const made = spawnSync('mkfifo', [controls.journal], { encoding: 'utf8' });
+    assert.equal(made.status, 0, made.stderr || made.stdout);
+    return [controls.journal];
+  }],
+];
+
+for (const [label, arrange] of preexistingJournalCases) {
+  test(`fresh apply preserves a pre-existing ${label} and all recovery evidence`, () => {
+    const fx = fixture();
+    try {
+      const { controls, journal } = crashTransaction(fx);
+      rmSync(controls.lock, { force: true });
+      const originalJournalBytes = readFileSync(controls.journal);
+      const evidencePaths = arrange({ fx, controls, journal, originalJournalBytes });
+      const unrelated = join(fx.root, 'unrelated-evidence');
+      writeMode(unrelated, 'unrelated bytes\n', 0o640);
+      evidencePaths.push(unrelated);
+      const evidenceBefore = evidencePaths.map(leafEvidence);
+      const targetsBefore = snapshot([...fx.controlled, fx.staged]);
+      const backupBefore = snapshot([journal.backup_root]);
+      const artifacts = expectedPublishArtifacts(journal);
+      const artifactsBefore = artifacts.map(leafEvidence);
+      const operationParents = [...new Set(fx.plan.operations.map(operation => dirname(operation.target)))];
+      const parentEntriesBefore = operationParents.map(path => ({ path, entries: readdirSync(path).sort() }));
+      const rootEntriesBefore = readdirSync(fx.root).sort();
+
+      assert.throws(
+        () => applyTransaction(fx.plan),
+        /interrupted.*transaction.*recovery|transaction.*requires recovery/i,
+      );
+      assert.deepEqual(evidencePaths.map(leafEvidence), evidenceBefore);
+      assert.deepEqual(snapshot([...fx.controlled, fx.staged]), targetsBefore);
+      assert.deepEqual(snapshot([journal.backup_root]), backupBefore);
+      assert.deepEqual(artifacts.map(leafEvidence), artifactsBefore);
+      assert.deepEqual(
+        operationParents.map(path => ({ path, entries: readdirSync(path).sort() })),
+        parentEntriesBefore,
+      );
+      assert.deepEqual(readdirSync(fx.root).sort(), rootEntriesBefore);
+      assert.equal(existsSync(controls.lock), false);
+    } finally {
+      rmSync(fx.root, { recursive: true, force: true });
+    }
+  });
+}
+
+test('fresh apply preserves a pre-existing primary journal together with its initial temp candidate', () => {
+  const fx = fixture();
+  try {
+    const { controls, journal } = crashTransaction(fx);
+    rmSync(controls.lock, { force: true });
+    const initialTemp = `${controls.journal}.tmp-initial`;
+    writeMode(initialTemp, 'pre-existing initial temp evidence\n', 0o640);
+    const evidencePaths = [controls.journal, initialTemp];
+    const evidenceBefore = evidencePaths.map(leafEvidence);
+    const targetsBefore = snapshot([...fx.controlled, fx.staged]);
+    const backupBefore = snapshot([journal.backup_root]);
+    const artifacts = expectedPublishArtifacts(journal);
+    const artifactsBefore = artifacts.map(leafEvidence);
+
+    assert.throws(() => applyTransaction(fx.plan), /interrupted.*recovery|requires recovery/i);
+    assert.deepEqual(evidencePaths.map(leafEvidence), evidenceBefore);
+    assert.deepEqual(snapshot([...fx.controlled, fx.staged]), targetsBefore);
+    assert.deepEqual(snapshot([journal.backup_root]), backupBefore);
+    assert.deepEqual(artifacts.map(leafEvidence), artifactsBefore);
+    assert.equal(existsSync(controls.lock), false);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('failure after the initial journal rename cleans only the newly owned primary evidence', () => {
+  const fx = fixture();
+  const controls = controlPaths(fx.taskmemHome);
+  const targetsBefore = snapshot([...fx.controlled, fx.staged]);
+  const operationParents = [...new Set(fx.plan.operations.map(operation => dirname(operation.target)))];
+  const parentEntriesBefore = operationParents.map(path => ({ path, entries: readdirSync(path).sort() }));
+  const rootEntriesBefore = readdirSync(fx.root).sort();
+  try {
+    assert.throws(
+      () => applyTransaction(fx.plan, { failpoint: 'after-journal-rename-snapshot-initial' }),
+      /Injected setup failure at after-journal-rename-snapshot-initial/,
+    );
+    assert.deepEqual(snapshot([...fx.controlled, fx.staged]), targetsBefore);
+    assert.deepEqual(
+      operationParents.map(path => ({ path, entries: readdirSync(path).sort() })),
+      parentEntriesBefore,
+    );
+    assert.deepEqual(readdirSync(fx.root).sort(), rootEntriesBefore);
+    assert.equal(existsSync(controls.journal), false);
+    assert.equal(existsSync(`${controls.journal}.tmp-initial`), false);
+    assert.equal(existsSync(controls.lock), false);
+    assert.deepEqual(readdirSync(fx.root).filter(name => name.includes('setup-backups')), []);
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
