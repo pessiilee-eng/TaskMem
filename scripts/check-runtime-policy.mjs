@@ -21,7 +21,7 @@ const regexPrefixKeywords = new Set([
   'await', 'case', 'delete', 'do', 'else', 'in', 'instanceof', 'new', 'of',
   'return', 'throw', 'typeof', 'void', 'yield',
 ]);
-const controlHeaderKeywords = new Set(['if', 'while', 'for', 'with', 'switch', 'catch']);
+const controlHeaderKeywords = new Set(['if', 'while', 'for', 'with']);
 const groupingExpressionEnding = /[A-Za-z0-9_$.)\]}"'`]/;
 const fixedTemplateExpression = new RegExp(`^${javascriptTokenGap}(['"])([^'"\\\\]*)\\1${javascriptTokenGap}$`);
 
