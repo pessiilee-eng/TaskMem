@@ -33,6 +33,7 @@ function fileSnapshot(path, label) {
     dev: entry.dev,
     ino: entry.ino,
     mode: entry.mode,
+    nlink: entry.nlink,
     size: entry.size,
     sha256: createHash('sha256').update(readFileSync(path)).digest('hex'),
   };
@@ -43,7 +44,8 @@ function sameSnapshot(path, expected) {
   if (!expected.exists) return current === null;
   if (!current || current.isSymbolicLink() || !current.isFile()
     || current.dev !== expected.dev || current.ino !== expected.ino
-    || current.mode !== expected.mode || current.size !== expected.size) return false;
+    || current.mode !== expected.mode || current.nlink !== expected.nlink
+    || current.size !== expected.size) return false;
   return createHash('sha256').update(readFileSync(path)).digest('hex') === expected.sha256;
 }
 
@@ -55,6 +57,7 @@ function validateDirectoryOrAbsent(path, label) {
 
 function validateAppendTarget(path) {
   const snapshot = fileSnapshot(path, 'GitHub output');
+  if (!snapshot.exists) fail(`GitHub output must be an existing regular file: ${path}`);
   const parent = dirname(path);
   const parentEntry = entryOrAbsent(parent);
   if (!parentEntry || parentEntry.isSymbolicLink() || !parentEntry.isDirectory()) {
@@ -167,9 +170,15 @@ export function buildReleaseArtifact({ projectRoot = root, destination = join(pr
   if (githubOutputPath && finalTargets.some(item => item.target === githubOutputPath)) {
     fail('GitHub output must not overlap a release artifact');
   }
-  const githubOutputSnapshot = githubOutputPath ? validateAppendTarget(githubOutputPath) : null;
   const destinationExists = validateDirectoryOrAbsent(destination, 'Artifact destination');
   const snapshots = finalTargets.map(item => ({ ...item, snapshot: fileSnapshot(item.target, item.label) }));
+  const githubOutputSnapshot = githubOutputPath ? validateAppendTarget(githubOutputPath) : null;
+  if (githubOutputSnapshot) {
+    const aliased = snapshots.find(item => item.snapshot.exists
+      && item.snapshot.dev === githubOutputSnapshot.dev && item.snapshot.ino === githubOutputSnapshot.ino);
+    if (aliased) fail(`GitHub output must not alias the existing ${aliased.label}`);
+    if (githubOutputSnapshot.nlink !== 1) fail('GitHub output must be a single-link regular file');
+  }
 
   if (!destinationExists) mkdirSync(destination, { recursive: true, mode: 0o755 });
   const staging = mkdtempSync(join(destination, '.taskmem-release-staging-'));

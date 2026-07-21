@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync,
+  cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -184,6 +184,44 @@ test('release builder rejects malformed arguments and unsafe GitHub outputs befo
     rmSync(temporary, { recursive: true, force: true });
   }
 });
+
+for (const [label, linkedName] of [
+  ['tarball', 'taskmem-0.1.0.tgz'],
+  ['checksum', 'taskmem-0.1.0.sha256'],
+  ['manifest', 'taskmem-0.1.0.manifest.json'],
+  ['unrelated file', null],
+]) {
+  test(`release builder rejects GitHub output hard-linked to ${label} before mutation`, () => {
+    const temporary = mkdtempSync(join(tmpdir(), 'taskmem-builder-hardlink-'));
+    try {
+      const destination = join(temporary, 'dist');
+      mkdirSync(destination);
+      const prior = new Map([
+        ['taskmem-0.1.0.tgz', Buffer.from('prior tarball\n')],
+        ['taskmem-0.1.0.sha256', Buffer.from('prior checksum\n')],
+        ['taskmem-0.1.0.manifest.json', Buffer.from('prior manifest\n')],
+      ]);
+      for (const [name, bytes] of prior) writeFileSync(join(destination, name), bytes);
+      const unrelated = join(temporary, 'unrelated.txt');
+      if (!linkedName) writeFileSync(unrelated, 'unrelated content\n');
+      const source = linkedName ? join(destination, linkedName) : unrelated;
+      const githubOutput = join(temporary, 'github-output.txt');
+      linkSync(source, githubOutput);
+      const sourceBefore = readFileSync(source);
+
+      const result = run(builder, ['--destination', destination, '--github-output', githubOutput]);
+      assert.notEqual(result.status, 0, label);
+      assert.match(result.stderr, /hard link|single-link|must not alias/i, label);
+      for (const [name, bytes] of prior) assert.deepEqual(readFileSync(join(destination, name)), bytes, `${label}:${name}`);
+      assert.deepEqual(readFileSync(source), sourceBefore, label);
+      assert.deepEqual(readFileSync(githubOutput), sourceBefore, label);
+      assert.equal(lstatSync(githubOutput).nlink, 2, label);
+      assert.deepEqual(readdirSync(destination).filter(name => name.startsWith('.taskmem-release-staging-')), [], label);
+    } finally {
+      rmSync(temporary, { recursive: true, force: true });
+    }
+  });
+}
 
 test('release builder preflights every final target before changing any prior output', () => {
   const temporary = mkdtempSync(join(tmpdir(), 'taskmem-builder-preflight-'));
