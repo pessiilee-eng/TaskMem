@@ -10,10 +10,20 @@ export function runAdapter(adapter, argv = process.argv.slice(2)) {
     return;
   }
   const home = dirname(dirname(fileURLToPath(import.meta.url)));
+  const protectedKeys = new Set(['adapter', ...(operation === 'transfer-controller' ? ['from'] : ['agent'])]);
+  const sanitized = [];
+  for (let index = 0; index < rest.length; index += 1) {
+    const token = rest[index];
+    if (token.startsWith('--') && protectedKeys.has(token.slice(2))) {
+      if (rest[index + 1] !== undefined && !rest[index + 1].startsWith('--')) index += 1;
+      continue;
+    }
+    sanitized.push(token);
+  }
   const writerIdentity = operation === 'transfer-controller'
     ? ['--from', adapter]
     : ['log', 'handoff'].includes(operation) ? ['--agent', adapter] : [];
-  const child = spawnSync(process.execPath, [join(home, 'bin', 'taskmem.mjs'), operation, ...rest, '--adapter', adapter, ...writerIdentity], {
+  const child = spawnSync(process.execPath, [join(home, 'bin', 'taskmem.mjs'), operation, ...sanitized, '--adapter', adapter, ...writerIdentity], {
     encoding: 'utf8',
     env: process.env,
   });

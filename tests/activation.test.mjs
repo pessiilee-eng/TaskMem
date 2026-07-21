@@ -1,0 +1,251 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { initializeProject, validateProject } from '../lib/core.mjs';
+import { activateProject, planActivation } from '../lib/activation.mjs';
+import { runTaskmemCli } from '../bin/taskmem.mjs';
+
+const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
+
+function fixture() {
+  const home = mkdtempSync(join(tmpdir(), 'taskmem-activation-'));
+  const projects = join(home, 'projects');
+  mkdirSync(projects);
+  const env = { HOME: home, PATH: process.env.PATH || '', TASKMEM_HOME: packageRoot };
+  const context = { home, env, taskmemHome: packageRoot };
+  const proposal = {
+    kind: 'new',
+    project_name: 'Reliable Checkpoints',
+    slug: 'reliable-checkpoints',
+    project_goal: 'Build a local tool that turns coding-agent work into reliable project checkpoints.',
+    project_parent: projects,
+    agent_mode: 'multi-light',
+    controller: 'codex',
+    stage: 'discovery',
+    next_step: 'Write the first acceptance test',
+    source_session: 'codex://activation-test',
+  };
+  return { home, projects, env, context, proposal, cleanup: () => rmSync(home, { recursive: true, force: true }) };
+}
+
+function expectedFacts(proposal) {
+  return {
+    project_name: proposal.project_name,
+    project_goal: proposal.project_goal,
+    agent_mode: proposal.agent_mode,
+    controller: proposal.controller,
+    stage: proposal.stage,
+    next_step: proposal.next_step,
+  };
+}
+
+test('new activation planning is deterministic and creates no directory before exact confirmation', () => {
+  const fx = fixture();
+  try {
+    const first = planActivation(fx.proposal, fx.context);
+    const second = planActivation(fx.proposal, fx.context);
+    assert.deepEqual(first, second);
+    assert.equal(first.kind, 'taskmem.activation-plan');
+    assert.equal(first.version, 1);
+    assert.match(first.plan_sha256, /^sha256:[a-f0-9]{64}$/);
+    assert.equal(first.root, join(fx.projects, 'reliable-checkpoints'));
+    assert.equal(existsSync(first.root), false);
+    assert.throws(
+      () => activateProject(first, { confirmedPlanSha256: `sha256:${'f'.repeat(64)}` }, fx.context),
+      /confirmation digest/i,
+    );
+    assert.equal(existsSync(first.root), false);
+  } finally { fx.cleanup(); }
+});
+
+test('proposal union rejects missing, unknown, cross-shape, unsafe, and oversized values', () => {
+  const fx = fixture();
+  try {
+    const invalid = [
+      { ...fx.proposal, sentence: 'please make a project' },
+      { ...fx.proposal, existing_root: fx.projects },
+      { ...fx.proposal, slug: '../escape' },
+      { ...fx.proposal, slug: 'Not-Kebab' },
+      { ...fx.proposal, agent_mode: 'multi' },
+      { ...fx.proposal, controller: 'other' },
+      { ...fx.proposal, stage: 'bad\nstage' },
+      { ...fx.proposal, project_goal: 'x'.repeat(4097) },
+      { ...fx.proposal, project_name: '' },
+      { ...fx.proposal, project_parent: 'relative/projects' },
+    ];
+    for (const proposal of invalid) assert.throws(() => planActivation(proposal, fx.context));
+    const existing = {
+      kind: 'existing', existing_root: fx.projects, project_name: 'Existing', project_goal: 'Keep continuity',
+      agent_mode: 'single', controller: 'codex', stage: 'discovery', next_step: 'Validate root', slug: 'forbidden',
+    };
+    assert.throws(() => planActivation(existing, fx.context), /key|shape|slug/i);
+  } finally { fx.cleanup(); }
+});
+
+test('new activation refuses collisions, symlink parents, unwritable parents, and apply-time drift', () => {
+  const fx = fixture();
+  try {
+    const plan = planActivation(fx.proposal, fx.context);
+    mkdirSync(plan.root);
+    assert.throws(() => activateProject(plan, { confirmedPlanSha256: plan.plan_sha256 }, fx.context), /drift|collision|exists/i);
+    assert.equal(readdirSync(plan.root).length, 0);
+    assert.throws(() => planActivation(fx.proposal, fx.context), /collision|exists/i);
+    rmSync(plan.root, { recursive: true });
+
+    const realParent = join(fx.home, 'real-parent');
+    const linkedParent = join(fx.home, 'linked-parent');
+    mkdirSync(realParent);
+    symlinkSync(realParent, linkedParent);
+    assert.throws(() => planActivation({ ...fx.proposal, project_parent: linkedParent }, fx.context), /symbolic|real|canonical/i);
+
+    chmodSync(realParent, 0o500);
+    assert.throws(() => planActivation({ ...fx.proposal, project_parent: realParent }, fx.context), /writable|permission/i);
+  } finally {
+    if (existsSync(join(fx.home, 'real-parent'))) chmodSync(join(fx.home, 'real-parent'), 0o700);
+    fx.cleanup();
+  }
+});
+
+test('activation applies initialize validate fresh adapter resume and exact readback in order', () => {
+  const fx = fixture();
+  try {
+    const events = [];
+    const context = {
+      ...fx.context,
+      initializeProject(args) { events.push('initialize'); return initializeProject(args); },
+      validateProject(root) { events.push('validate'); return validateProject(root); },
+      spawnSync(command, args, options) { events.push('adapter-resume'); return spawnSync(command, args, options); },
+    };
+    const plan = planActivation(fx.proposal, context);
+    const result = activateProject(plan, { confirmedPlanSha256: plan.plan_sha256 }, context);
+    assert.equal(result.activation_complete, true);
+    assert.deepEqual(events, ['initialize', 'validate', 'adapter-resume']);
+    assert.deepEqual(Object.fromEntries(Object.keys(expectedFacts(fx.proposal)).map(key => [key, result[key]])), expectedFacts(fx.proposal));
+    assert.equal(result.schema, '3.0');
+    assert.equal(result.compatibility, 'read-write');
+    assert.equal(lstatSync(join(plan.root, '.taskmem', 'READY')).isFile(), true);
+    assert.match(readFileSync(join(plan.root, '.taskmem', 'STATE.md'), 'utf8'), /source_session_ref: "codex:\/\/activation-test"/);
+
+    const repeated = activateProject(plan, { confirmedPlanSha256: plan.plan_sha256 }, context);
+    assert.equal(repeated.activation_complete, true);
+    assert.equal(repeated.idempotent, true);
+  } finally { fx.cleanup(); }
+});
+
+for (const failure of ['initialize', 'validate', 'adapter']) {
+  test(`${failure} failure never reports activation complete and safely removes only owned TaskMem content`, () => {
+    const fx = fixture();
+    try {
+      const context = { ...fx.context };
+      if (failure === 'initialize') context.initializeProject = () => { throw new Error('injected initialize failure'); };
+      if (failure === 'validate') context.validateProject = () => ({ valid: false, schema: 'mismatch' });
+      if (failure === 'adapter') context.spawnSync = () => ({ status: 0, stdout: `${JSON.stringify({ ...expectedFacts(fx.proposal), schema: '3.0', compatibility: 'read-write', project_goal: 'mismatch' })}\n`, stderr: '' });
+      const plan = planActivation(fx.proposal, context);
+      const result = activateProject(plan, { confirmedPlanSha256: plan.plan_sha256 }, context);
+      assert.equal(result.activation_complete, false);
+      assert.equal(existsSync(plan.root), false);
+      assert.deepEqual(result.incomplete_paths, []);
+    } finally { fx.cleanup(); }
+  });
+}
+
+test('incomplete cleanup preserves user content and reports the exact incomplete root', () => {
+  const fx = fixture();
+  try {
+    const context = {
+      ...fx.context,
+      initializeProject({ root }) {
+        writeFileSync(join(root, 'user-owned.txt'), 'preserve me\n');
+        throw new Error('injected failure with user content');
+      },
+    };
+    const plan = planActivation(fx.proposal, context);
+    const result = activateProject(plan, { confirmedPlanSha256: plan.plan_sha256 }, context);
+    assert.equal(result.activation_complete, false);
+    assert.deepEqual(result.incomplete_paths, [plan.root]);
+    assert.equal(readFileSync(join(plan.root, 'user-owned.txt'), 'utf8'), 'preserve me\n');
+  } finally { fx.cleanup(); }
+});
+
+test('existing activation uses only the explicit real root and never falls back to cwd', () => {
+  const fx = fixture();
+  try {
+    const root = join(fx.home, 'existing repository');
+    const unrelated = join(fx.home, 'unrelated-cwd');
+    mkdirSync(root);
+    mkdirSync(unrelated);
+    const proposal = {
+      kind: 'existing', existing_root: root, project_name: 'Existing Repository',
+      project_goal: 'Add reliable project continuity to the existing repository.', agent_mode: 'single',
+      controller: 'claude_code', stage: 'discovery', next_step: 'Validate the real repository root',
+    };
+    const plan = planActivation(proposal, { ...fx.context, cwd: unrelated });
+    assert.equal(plan.root, root);
+    const result = activateProject(plan, { confirmedPlanSha256: plan.plan_sha256 }, { ...fx.context, cwd: unrelated });
+    assert.equal(result.activation_complete, true);
+    assert.equal(existsSync(join(root, '.taskmem', 'READY')), true);
+    assert.equal(existsSync(join(unrelated, '.taskmem')), false);
+
+    const alias = join(fx.home, 'existing-alias');
+    symlinkSync(root, alias);
+    assert.throws(() => planActivation({ ...proposal, existing_root: alias }, fx.context), /symbolic|real|canonical/i);
+  } finally { fx.cleanup(); }
+});
+
+function cliFixture() {
+  const fx = fixture();
+  const chunks = { stdout: '', stderr: '' };
+  const io = {
+    context: fx.context, env: fx.env, isTTY: false,
+    stdout: { write(value) { chunks.stdout += value; } },
+    stderr: { write(value) { chunks.stderr += value; } },
+  };
+  return { ...fx, chunks, io };
+}
+
+test('activate CLI keeps JSON stdout clean and requires exact non-TTY confirmation', async () => {
+  const fx = cliFixture();
+  try {
+    const encoded = JSON.stringify(fx.proposal);
+    assert.equal(await runTaskmemCli(['activate', '--proposal-json', encoded, '--dry-run', '--json'], fx.io), 0);
+    const plan = JSON.parse(fx.chunks.stdout);
+    assert.equal(plan.kind, 'taskmem.activation-plan');
+    assert.equal(fx.chunks.stderr, '');
+    assert.equal(existsSync(plan.root), false);
+
+    fx.chunks.stdout = '';
+    assert.notEqual(await runTaskmemCli(['activate', '--proposal-json', encoded, '--json'], fx.io), 0);
+    assert.equal(fx.chunks.stdout, '');
+    assert.match(fx.chunks.stderr, /confirm-plan/i);
+  } finally { fx.cleanup(); }
+});
+
+test('activate CLI reads only a 0600 proposal file and removes it after completion', async () => {
+  const fx = cliFixture();
+  try {
+    const proposalFile = join(fx.home, 'activation proposal.json');
+    writeFileSync(proposalFile, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
+    assert.equal(await runTaskmemCli(['activate', '--proposal-file', proposalFile, '--dry-run', '--json'], fx.io), 0, fx.chunks.stderr);
+    const plan = JSON.parse(fx.chunks.stdout);
+    assert.equal(existsSync(proposalFile), false);
+
+    const applyFile = join(fx.home, 'activation apply.json');
+    writeFileSync(applyFile, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
+    fx.chunks.stdout = '';
+    assert.equal(await runTaskmemCli(['activate', '--proposal-file', applyFile, '--confirm-plan', plan.plan_sha256, '--json'], fx.io), 0, fx.chunks.stderr);
+    assert.equal(JSON.parse(fx.chunks.stdout).activation_complete, true);
+    assert.equal(existsSync(applyFile), false);
+
+    const unsafe = join(fx.home, 'unsafe-proposal.json');
+    writeFileSync(unsafe, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o644 });
+    fx.chunks.stdout = '';
+    fx.chunks.stderr = '';
+    assert.notEqual(await runTaskmemCli(['activate', '--proposal-file', unsafe, '--dry-run', '--json'], fx.io), 0);
+    assert.equal(existsSync(unsafe), true);
+    assert.match(fx.chunks.stderr, /0600|permission|mode/i);
+  } finally { fx.cleanup(); }
+});

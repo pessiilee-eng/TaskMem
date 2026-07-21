@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { closeSync, constants as fsConstants, existsSync, fstatSync, lstatSync, openSync, readFileSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, runCli, TaskmemError } from '../lib/core.mjs';
+import { activateProject, planActivation } from '../lib/activation.mjs';
 import { doctorTaskmem as doctorLegacy, installTaskmem, uninstallTaskmem as uninstallLegacy } from '../lib/install.mjs';
 import { applyRecoveryPlan, applySetupPlan, applyUninstallPlan, buildRecoveryPlan, buildSetupPlan, buildUninstallPlan, doctorTaskmem } from '../lib/setup.mjs';
 
@@ -49,12 +50,18 @@ function abbreviated(path, home) {
 function preview(plan, io) {
   const home = io.context?.home || io.env?.HOME || process.env.HOME;
   const lines = [
-    plan.kind === 'taskmem.setup-plan' ? 'TaskMem setup preview'
+    plan.kind === 'taskmem.activation-plan' ? 'TaskMem activation preview'
+      : plan.kind === 'taskmem.setup-plan' ? 'TaskMem setup preview'
       : plan.kind === 'taskmem.recovery-plan' ? `TaskMem ${plan.recovery_type} recovery preview`
         : 'TaskMem uninstall preview',
     `Plan: ${plan.plan_sha256}`,
   ];
-  if (plan.kind === 'taskmem.recovery-plan') {
+  if (plan.kind === 'taskmem.activation-plan') {
+    lines.push(`- ${plan.activation_kind}: ${abbreviated(plan.root, home)}`);
+    for (const key of ['project_name', 'project_goal', 'agent_mode', 'controller', 'stage', 'next_step', 'source_session']) {
+      if (Object.hasOwn(plan.proposal, key)) lines.push(`- ${key}: ${plan.proposal[key]}`);
+    }
+  } else if (plan.kind === 'taskmem.recovery-plan') {
     for (const item of plan.evidence) lines.push(`- evidence: ${abbreviated(item.path, home)} | ${item.state_sha256}`);
   } else {
     for (const operation of plan.operations) {
@@ -65,6 +72,47 @@ function preview(plan, io) {
     }
   }
   io.stderr.write(`${lines.join('\n')}\n`);
+}
+
+function readProposal(args) {
+  const hasJson = typeof args['proposal-json'] === 'string';
+  const hasFile = typeof args['proposal-file'] === 'string';
+  if (hasJson === hasFile) throw new TaskmemError('Activate requires exactly one of --proposal-json or --proposal-file');
+  if (hasJson) {
+    try { return { proposal: JSON.parse(args['proposal-json']), cleanup: null }; }
+    catch { throw new TaskmemError('--proposal-json must contain valid JSON'); }
+  }
+
+  const path = resolve(args['proposal-file']);
+  let fd;
+  try { fd = openSync(path, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0)); }
+  catch (error) { throw new TaskmemError(`Cannot securely open proposal file: ${error.message}`); }
+  let identity;
+  try {
+    identity = fstatSync(fd);
+    if (!identity.isFile()) throw new TaskmemError('Proposal file must be a regular file');
+    if ((identity.mode & 0o777) !== 0o600) throw new TaskmemError('Proposal file permissions must be exactly 0600');
+    const cleanup = () => {
+      let current;
+      try { current = lstatSync(path); }
+      catch (error) {
+        if (error?.code === 'ENOENT') return;
+        throw error;
+      }
+      if (current.isSymbolicLink() || current.dev !== identity.dev || current.ino !== identity.ino) {
+        throw new TaskmemError('Proposal file changed before secure cleanup');
+      }
+      unlinkSync(path);
+    };
+    const raw = readFileSync(fd, 'utf8');
+    let proposal;
+    try { proposal = JSON.parse(raw); }
+    catch {
+      cleanup();
+      throw new TaskmemError('Proposal file must contain valid JSON');
+    }
+    return { proposal, cleanup };
+  } finally { closeSync(fd); }
 }
 
 function isLegacyInstall(args, io) {
@@ -99,7 +147,18 @@ export async function runTaskmemCli(argv, io = processIo()) {
   const context = { ...(io.context || {}), env: io.context?.env || io.env || process.env };
   try {
     let result;
-    if (command === 'install') result = installTaskmem(args, context.env);
+    let incomplete = false;
+    if (command === 'activate') {
+      const source = readProposal(args);
+      try {
+        const plan = planActivation(source.proposal, context);
+        if (args['dry-run']) result = plan;
+        else {
+          result = activateProject(plan, { confirmedPlanSha256: await confirmed(plan, args, io) }, context);
+          incomplete = result.activation_complete !== true;
+        }
+      } finally { source.cleanup?.(); }
+    } else if (command === 'install') result = installTaskmem(args, context.env);
     else if (command === 'setup') {
       const common = { ...args, env: context.env, home: context.home || context.env.HOME, recoveryTypeHint: 'setup' };
       const recovery = buildRecoveryPlan(common, context);
@@ -120,10 +179,10 @@ export async function runTaskmemCli(argv, io = processIo()) {
       }
     } else if (command === '--version' || command === 'version') result = '0.1.0';
     else if (command === 'help' || command === '--help') {
-      result = 'Usage: taskmem <init|validate|resume|checkpoint|handoff|transfer-controller|install|setup|doctor|uninstall> [options]';
+      result = 'Usage: taskmem <init|validate|resume|checkpoint|handoff|transfer-controller|activate|install|setup|doctor|uninstall> [options]';
     } else throw new TaskmemError(`Unknown command: ${command}`);
     writeResult(io, result, args.json);
-    return 0;
+    return incomplete ? 1 : 0;
   } catch (error) { return writeError(io, error, args.json); }
 }
 
