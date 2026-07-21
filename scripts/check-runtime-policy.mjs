@@ -67,7 +67,8 @@ function commandViolations(path, source) {
     for (const match of commandSurface.matchAll(commandToken)) {
       const token = match[0];
       const basename = token.slice(token.lastIndexOf('/') + 1);
-      if (forbiddenCommands.has(basename)) {
+      const normalizedBasename = basename.replace(/[A-Z]/g, character => String.fromCharCode(character.charCodeAt(0) + 32));
+      if (forbiddenCommands.has(normalizedBasename)) {
         violations.push({ path, rule: 'network-command', match: token });
       }
     }

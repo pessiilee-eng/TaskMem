@@ -57,8 +57,8 @@ test('runtime policy accepts offline runtime code and emits one JSON result', ()
   const fx = fixture({
     'package.json': '{"name":"fixture"}\n',
     'bin/cli.mjs': "import { readFileSync } from 'node:fs';\nreadFileSync('local');\n",
-    'lib/value.mjs': "export const controlCharacters = /[\\u0000-\\u001f\\u007f]/u;\nexport const message = 'c\"ur\"led normally';\nexport const rootMarker = '$';\nexport const value = 1;\n",
-    'adapters/session.sh': '#!/bin/sh\nlabel=c"ur"led\nexec /usr/bin/env node "${0%.sh}.mjs"\n',
+    'lib/value.mjs': "export const controlCharacters = /[\\u0000-\\u001f\\u007f]/u;\nexport const message = 'c\"ur\"led normally';\nexport const upperMessage = 'CURLed normally';\nexport const rootMarker = '$';\nexport const value = 1;\n",
+    'adapters/session.sh': '#!/bin/sh\nlabel=c"ur"led\nupper_label=CURLed\nexec /usr/bin/env node "${0%.sh}.mjs"\n',
     'adapters/stop.sh': '#!/bin/sh\nexec /usr/bin/env node "${0%.sh}.mjs"\n',
   });
   try {
@@ -114,6 +114,33 @@ for (const [label, source] of [
       assert.equal(parsed.violations.length > 0, true);
     } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
   });
+}
+
+for (const [family, spelling, args] of [
+  ['curl', 'CURL', '--fail https://example.invalid'],
+  ['wget', 'WgEt', '--quiet https://example.invalid'],
+  ['nc', 'NC', '-vz example.invalid 443'],
+  ['ssh', 'SsH', '-T git@example.invalid'],
+  ['scp', 'ScP', 'file git@example.invalid:/tmp/file'],
+  ['socat', 'SoCaT', 'TCP:example.invalid:443 STDIO'],
+]) {
+  for (const [surface, path, source] of [
+    ['shell bare', 'adapters/bad.sh', `#!/bin/sh\n${spelling} ${args}\n`],
+    ['shell absolute', 'adapters/bad.sh', `#!/bin/sh\n/usr/bin/${spelling} ${args}\n`],
+    ['JavaScript bare', 'lib/bad.mjs', `exec('${spelling} ${args}');\n`],
+    ['JavaScript absolute', 'lib/bad.mjs', `exec('/usr/bin/${spelling} ${args}');\n`],
+  ]) {
+    test(`runtime policy rejects ${surface} ASCII case variant for ${family}`, () => {
+      const fx = fixture({ 'package.json': '{}\n', [path]: source });
+      try {
+        const result = run(fx.tarball);
+        assert.notEqual(result.status, 0, result.stdout);
+        const parsed = JSON.parse(result.stdout);
+        assert.equal(parsed.ok, false);
+        assert.equal(parsed.violations.some(item => item.rule === 'network-command'), true);
+      } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+    });
+  }
 }
 
 for (const [label, path, source] of [
