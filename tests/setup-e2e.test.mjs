@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -25,6 +25,17 @@ function fixture() {
     sourceRoot: packageRoot, packageRoot, tmpdir: '/var/tmp/taskmem-tests', npmCache: '/var/cache/npm-test',
   };
   return { home, agents, projectMemory, context, args: { agents: 'codex', env, home }, cleanup: () => rmSync(home, { recursive: true, force: true }) };
+}
+
+function crashWithOwnedSetupStage(fx) {
+  const moduleUrl = new URL('../lib/setup.mjs', import.meta.url).href;
+  const payload = JSON.stringify({ args: fx.args, context: fx.context });
+  const source = `const api = await import(${JSON.stringify(moduleUrl)}); const value = JSON.parse(process.argv[1]); const plan = api.buildSetupPlan(value.args, value.context); api.applySetupPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, { ...value.context, onSetupEvent(label) { if (label === 'stage-ready') process.kill(process.pid, 'SIGKILL'); } });`;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', source, payload], { encoding: 'utf8' });
+  assert.equal(child.signal, 'SIGKILL', child.stderr || child.stdout);
+  const stages = readdirSync(fx.home).filter(name => name.includes('.setup-stage-'));
+  assert.equal(stages.length, 1);
+  return realpathSync(join(fx.home, stages[0]));
 }
 
 test('setup is repeatable, doctor is ready, and uninstall preserves unrelated and project state', () => {
@@ -411,6 +422,76 @@ test('uninstall holds the lock across final recomputation and refuses post-lock 
     assert.equal(existsSync(plan.taskmem_home), true);
     assert.equal(existsSync(plan.bin_target), true);
     assert.equal(existsSync(`${plan.taskmem_home}.setup.lock`), false);
+  } finally { fx.cleanup(); }
+});
+
+test('confirmed stage-only setup recovery serializes final cleanup before releasing the shared lock', () => {
+  const fx = fixture();
+  try {
+    const stage = crashWithOwnedSetupStage(fx);
+    const plan = buildRecoveryPlan(fx.args, fx.context);
+    const lock = `${plan.taskmem_home}.setup.lock`;
+    let callbackObserved = false;
+    const recovered = applyRecoveryPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, {
+      ...fx.context,
+      onRecoveryEvent(label) {
+        if (label !== 'after-recovery-before-unlock') return;
+        callbackObserved = true;
+        assert.equal(existsSync(stage), true);
+        assert.equal(existsSync(lock), true);
+        const contender = buildRecoveryPlan(fx.args, fx.context);
+        assert.throws(
+          () => applyRecoveryPlan(contender, { confirmedPlanSha256: contender.plan_sha256 }, fx.context),
+          /lock.*active/i,
+        );
+        assert.equal(existsSync(stage), true);
+      },
+    });
+    assert.equal(recovered.recovered, true);
+    assert.equal(callbackObserved, true);
+    assert.equal(existsSync(stage), false);
+    assert.equal(existsSync(lock), false);
+    assert.equal(buildRecoveryPlan(fx.args, fx.context), null);
+  } finally { fx.cleanup(); }
+});
+
+test('ordinary setup after-success callback failure preserves the stage and releases the shared lock', () => {
+  const fx = fixture();
+  try {
+    const stage = crashWithOwnedSetupStage(fx);
+    const plan = buildRecoveryPlan(fx.args, fx.context);
+    const lock = `${plan.taskmem_home}.setup.lock`;
+    assert.throws(() => applyRecoveryPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, {
+      ...fx.context,
+      onRecoveryEvent(label) {
+        if (label === 'after-recovery-before-unlock') throw new Error('injected stage cleanup callback failure');
+      },
+    }), /injected stage cleanup callback failure/);
+    assert.equal(existsSync(stage), true);
+    assert.equal(existsSync(lock), false);
+    const retry = buildRecoveryPlan(fx.args, fx.context);
+    assert.equal(applyRecoveryPlan(retry, { confirmedPlanSha256: retry.plan_sha256 }, fx.context).recovered, true);
+    assert.equal(existsSync(stage), false);
+  } finally { fx.cleanup(); }
+});
+
+test('process death in setup after-success callback preserves both stage and recovery lock', () => {
+  const fx = fixture();
+  try {
+    const stage = crashWithOwnedSetupStage(fx);
+    const plan = buildRecoveryPlan(fx.args, fx.context);
+    const lock = `${plan.taskmem_home}.setup.lock`;
+    const moduleUrl = new URL('../lib/setup.mjs', import.meta.url).href;
+    const payload = JSON.stringify({ plan, context: fx.context });
+    const source = `const api = await import(${JSON.stringify(moduleUrl)}); const value = JSON.parse(process.argv[1]); api.applyRecoveryPlan(value.plan, { confirmedPlanSha256: value.plan.plan_sha256 }, { ...value.context, onRecoveryEvent(label) { if (label === 'after-recovery-before-unlock') process.kill(process.pid, 'SIGKILL'); } });`;
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', source, payload], { encoding: 'utf8' });
+    assert.equal(child.signal, 'SIGKILL', child.stderr || child.stdout);
+    assert.equal(existsSync(stage), true);
+    assert.equal(existsSync(lock), true);
+    const retry = buildRecoveryPlan(fx.args, fx.context);
+    assert.equal(applyRecoveryPlan(retry, { confirmedPlanSha256: retry.plan_sha256 }, fx.context).recovered, true);
+    assert.equal(existsSync(stage), false);
+    assert.equal(existsSync(lock), false);
   } finally { fx.cleanup(); }
 });
 
