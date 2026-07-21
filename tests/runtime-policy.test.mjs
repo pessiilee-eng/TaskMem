@@ -124,6 +124,9 @@ for (const [label, path, source] of [
   ['JavaScript single-quoted CRLF line continuation', 'lib/bad.mjs', "exec('cu\\\r\nrl --fail https://example.invalid');\n"],
   ['JavaScript double-quoted LF line continuation', 'lib/bad.mjs', 'exec("cu\\\nrl --fail https://example.invalid");\n'],
   ['JavaScript double-quoted CRLF line continuation', 'lib/bad.mjs', 'exec("cu\\\r\nrl --fail https://example.invalid");\n'],
+  ['JavaScript lone-CR line continuation', 'lib/bad.mjs', "exec('cu\\\rrl --fail https://example.invalid');\n"],
+  ['JavaScript U+2028 line continuation', 'lib/bad.mjs', 'exec("cu\\\u2028rl --fail https://example.invalid");\n'],
+  ['JavaScript U+2029 line continuation', 'lib/bad.mjs', "exec('cu\\\u2029rl --fail https://example.invalid');\n"],
   ['shell ANSI-C hex literal', 'adapters/bad.sh', "#!/bin/sh\n$'c\\x75rl' --fail https://example.invalid\n"],
   ['shell ANSI-C octal literal', 'adapters/bad.sh', "#!/bin/sh\n$'c\\165rl' --fail https://example.invalid\n"],
 ]) {

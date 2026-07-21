@@ -53,7 +53,7 @@ function normalizeLiteralShellWords(surface) {
 
 function commandViolations(path, source) {
   const violations = [];
-  for (const match of source.matchAll(/\\(?:\r\n|\n)/g)) {
+  for (const match of source.matchAll(/\\(?:\r\n|[\n\r\u2028\u2029])/g)) {
     violations.push({ path, rule: 'command-obfuscation', match: match[0] });
   }
   const surfaces = path.endsWith('.sh')
