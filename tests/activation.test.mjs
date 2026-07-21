@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, existsSync, fstatSync, fsyncSync, ftruncateSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -371,24 +371,34 @@ test('activate CLI treats --proposal-file as caller-owned and preserves it on ev
   const fx = cliFixture();
   try {
     const proposalFile = join(fx.home, 'activation proposal.json');
-    writeFileSync(proposalFile, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
+    const proposalBytes = Buffer.from(`${JSON.stringify(fx.proposal)}\n`);
+    writeFileSync(proposalFile, proposalBytes, { mode: 0o600 });
+    const proposalIdentity = lstatSync(proposalFile);
     assert.equal(await runTaskmemCli(['activate', '--proposal-file', proposalFile, '--dry-run', '--json'], fx.io), 0, fx.chunks.stderr);
     const plan = JSON.parse(fx.chunks.stdout);
-    assert.equal(existsSync(proposalFile), true);
+    assert.deepEqual(readFileSync(proposalFile), proposalBytes);
+    assert.equal(lstatSync(proposalFile).ino, proposalIdentity.ino);
 
     const applyFile = join(fx.home, 'activation apply.json');
-    writeFileSync(applyFile, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
+    const applyBytes = Buffer.from(`${JSON.stringify(fx.proposal)}\n`);
+    writeFileSync(applyFile, applyBytes, { mode: 0o600 });
+    const applyIdentity = lstatSync(applyFile);
     fx.chunks.stdout = '';
     assert.equal(await runTaskmemCli(['activate', '--proposal-file', applyFile, '--confirm-plan', plan.plan_sha256, '--json'], fx.io), 0, fx.chunks.stderr);
     assert.equal(JSON.parse(fx.chunks.stdout).activation_complete, true);
-    assert.equal(existsSync(applyFile), true);
+    assert.deepEqual(readFileSync(applyFile), applyBytes);
+    assert.equal(lstatSync(applyFile).ino, applyIdentity.ino);
+    assert.equal(lstatSync(applyFile).mode & 0o777, applyIdentity.mode & 0o777);
 
     const malformed = join(fx.home, 'malformed proposal.json');
-    writeFileSync(malformed, '{', { mode: 0o600 });
+    const malformedBytes = Buffer.from('{');
+    writeFileSync(malformed, malformedBytes, { mode: 0o600 });
+    const malformedIdentity = lstatSync(malformed);
     fx.chunks.stdout = '';
     fx.chunks.stderr = '';
     assert.notEqual(await runTaskmemCli(['activate', '--proposal-file', malformed, '--dry-run', '--json'], fx.io), 0);
-    assert.equal(readFileSync(malformed, 'utf8'), '{');
+    assert.deepEqual(readFileSync(malformed), malformedBytes);
+    assert.equal(lstatSync(malformed).ino, malformedIdentity.ino);
 
     const invalid = join(fx.home, 'invalid caller proposal.json');
     writeFileSync(invalid, `${JSON.stringify({ ...fx.proposal, slug: '../invalid' })}\n`, { mode: 0o600 });
@@ -403,10 +413,13 @@ test('activate CLI treats --proposal-file as caller-owned and preserves it on ev
     assert.equal(existsSync(unconfirmed), true);
 
     const oversized = join(fx.home, 'oversized proposal.json');
-    writeFileSync(oversized, 'x'.repeat(65_537), { mode: 0o600 });
+    const oversizedBytes = Buffer.from('x'.repeat(65_537));
+    writeFileSync(oversized, oversizedBytes, { mode: 0o600 });
+    const oversizedIdentity = lstatSync(oversized);
     fx.chunks.stderr = '';
     assert.notEqual(await runTaskmemCli(['activate', '--proposal-file', oversized, '--dry-run', '--json'], fx.io), 0);
-    assert.equal(lstatSync(oversized).size, 65_537);
+    assert.deepEqual(readFileSync(oversized), oversizedBytes);
+    assert.equal(lstatSync(oversized).ino, oversizedIdentity.ino);
     assert.match(fx.chunks.stderr, /byte limit|too large/i);
 
     const unsafe = join(fx.home, 'unsafe-proposal.json');
@@ -419,303 +432,56 @@ test('activate CLI treats --proposal-file as caller-owned and preserves it on ev
   } finally { fx.cleanup(); }
 });
 
-test('explicit owned proposal consumption requires a private directory and occurs only after validation and confirmation', async () => {
+test('activate CLI rejects --consume-proposal-file for valid input before activation or file mutation', async () => {
   const fx = cliFixture();
   try {
-    const ownedDirectory = join(fx.home, 'taskmem-owned-proposals');
-    mkdirSync(ownedDirectory, { mode: 0o700 });
-    const owned = join(ownedDirectory, 'activation.json');
-    writeFileSync(owned, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
-    const ownedIdentity = lstatSync(owned);
+    const proposalFile = join(fx.home, 'creator-owned-valid.json');
+    const proposalBytes = Buffer.from(`${JSON.stringify(fx.proposal)}\n`);
+    writeFileSync(proposalFile, proposalBytes, { mode: 0o600 });
+    const proposalIdentity = lstatSync(proposalFile);
     const plan = planActivation(fx.proposal, fx.context);
-    assert.equal(await runTaskmemCli([
-      'activate', '--consume-proposal-file', owned, '--confirm-plan', plan.plan_sha256, '--json',
-    ], fx.io), 0, fx.chunks.stderr);
-    assert.equal(existsSync(owned), true);
-    assert.equal(readFileSync(owned, 'utf8'), '');
-    assert.equal(lstatSync(owned).dev, ownedIdentity.dev);
-    assert.equal(lstatSync(owned).ino, ownedIdentity.ino);
-
-    const malformed = join(ownedDirectory, 'malformed.json');
-    writeFileSync(malformed, '{', { mode: 0o600 });
-    fx.chunks.stderr = '';
-    assert.notEqual(await runTaskmemCli(['activate', '--consume-proposal-file', malformed, '--dry-run', '--json'], fx.io), 0);
-    assert.equal(readFileSync(malformed, 'utf8'), '{');
-
-    const unconfirmed = join(ownedDirectory, 'unconfirmed.json');
-    writeFileSync(unconfirmed, `${JSON.stringify({ ...fx.proposal, slug: 'unconfirmed' })}\n`, { mode: 0o600 });
-    fx.chunks.stderr = '';
-    assert.notEqual(await runTaskmemCli(['activate', '--consume-proposal-file', unconfirmed, '--json'], fx.io), 0);
-    assert.equal(existsSync(unconfirmed), true);
-
-    const wrongConfirmationProposal = { ...fx.proposal, slug: 'wrong-confirmation' };
-    const wrongConfirmation = join(ownedDirectory, 'wrong-confirmation.json');
-    writeFileSync(wrongConfirmation, `${JSON.stringify(wrongConfirmationProposal)}\n`, { mode: 0o600 });
-    fx.chunks.stderr = '';
     assert.notEqual(await runTaskmemCli([
-      'activate', '--consume-proposal-file', wrongConfirmation, '--confirm-plan', `sha256:${'f'.repeat(64)}`, '--json',
+      'activate', '--consume-proposal-file', proposalFile, '--confirm-plan', plan.plan_sha256, '--json',
     ], fx.io), 0);
-    assert.equal(existsSync(wrongConfirmation), true);
-
-    const invalid = join(ownedDirectory, 'invalid.json');
-    writeFileSync(invalid, `${JSON.stringify({ ...fx.proposal, slug: '../invalid' })}\n`, { mode: 0o600 });
-    fx.chunks.stderr = '';
-    assert.notEqual(await runTaskmemCli(['activate', '--consume-proposal-file', invalid, '--dry-run', '--json'], fx.io), 0);
-    assert.equal(existsSync(invalid), true);
-
-    const publicDirectory = join(fx.home, 'public-proposals');
-    mkdirSync(publicDirectory, { mode: 0o755 });
-    const publicFile = join(publicDirectory, 'activation.json');
-    writeFileSync(publicFile, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
-    fx.chunks.stderr = '';
-    assert.notEqual(await runTaskmemCli(['activate', '--consume-proposal-file', publicFile, '--dry-run', '--json'], fx.io), 0);
-    assert.equal(existsSync(publicFile), true);
-    assert.match(fx.chunks.stderr, /private|0700|owned/i);
-
-    const timeoutProposal = { ...fx.proposal, slug: 'adapter-timeout' };
-    const timeoutPlan = planActivation(timeoutProposal, fx.context);
-    const timeoutFile = join(ownedDirectory, 'adapter-timeout.json');
-    writeFileSync(timeoutFile, `${JSON.stringify(timeoutProposal)}\n`, { mode: 0o600 });
-    const timeoutIdentity = lstatSync(timeoutFile);
-    fx.io.context = {
-      ...fx.context,
-      spawnSync: () => ({
-        status: null, signal: 'SIGTERM',
-        error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }), stdout: '', stderr: '',
-      }),
-    };
-    fx.chunks.stdout = '';
-    fx.chunks.stderr = '';
-    assert.notEqual(await runTaskmemCli([
-      'activate', '--consume-proposal-file', timeoutFile, '--confirm-plan', timeoutPlan.plan_sha256, '--json',
-    ], fx.io), 0);
-    assert.equal(existsSync(timeoutFile), true);
-    assert.equal(readFileSync(timeoutFile, 'utf8'), '');
-    assert.equal(lstatSync(timeoutFile).dev, timeoutIdentity.dev);
-    assert.equal(lstatSync(timeoutFile).ino, timeoutIdentity.ino);
-    assert.equal(existsSync(timeoutPlan.root), false);
-    assert.equal(JSON.parse(fx.chunks.stdout).activation_complete, false);
-  } finally { fx.cleanup(); }
-});
-
-test('owned proposal consumption rejects an initially hard-linked inode without changing either path', async () => {
-  const fx = cliFixture();
-  try {
-    const ownedDirectory = join(fx.home, 'taskmem-owned-initial-hard-link');
-    mkdirSync(ownedDirectory, { mode: 0o700 });
-    const owned = join(ownedDirectory, 'activation.json');
-    const persistent = join(fx.home, 'persistent-proposal.json');
-    const bytes = Buffer.from(`${JSON.stringify(fx.proposal)}\n`);
-    writeFileSync(persistent, bytes, { mode: 0o600 });
-    linkSync(persistent, owned);
-    assert.equal(lstatSync(owned).nlink, 2);
-
-    assert.notEqual(await runTaskmemCli([
-      'activate', '--consume-proposal-file', owned, '--dry-run', '--json',
-    ], fx.io), 0);
-    assert.deepEqual(readFileSync(owned), bytes);
-    assert.deepEqual(readFileSync(persistent), bytes);
-    assert.equal(existsSync(join(fx.projects, fx.proposal.slug)), false);
-    assert.match(fx.chunks.stderr, /hard link|link count|exclusive/i);
-  } finally { fx.cleanup(); }
-});
-
-test('owned proposal consumption rejects a hard link introduced after descriptor inspection and before erasure', async () => {
-  const fx = cliFixture();
-  try {
-    const ownedDirectory = join(fx.home, 'taskmem-owned-late-hard-link');
-    mkdirSync(ownedDirectory, { mode: 0o700 });
-    const owned = join(ownedDirectory, 'activation.json');
-    const persistent = join(fx.home, 'persistent-late-proposal.json');
-    const bytes = Buffer.from(`${JSON.stringify(fx.proposal)}\n`);
-    writeFileSync(owned, bytes, { mode: 0o600 });
-    const plan = planActivation(fx.proposal, fx.context);
-    let descriptorInspections = 0;
-    fx.io.context = {
-      ...fx.context,
-      proposalFs: {
-        fstatSync(fd) {
-          descriptorInspections += 1;
-          if (descriptorInspections === 2) linkSync(owned, persistent);
-          return fstatSync(fd);
-        },
-      },
-    };
-
-    assert.notEqual(await runTaskmemCli([
-      'activate', '--consume-proposal-file', owned, '--confirm-plan', plan.plan_sha256, '--json',
-    ], fx.io), 0);
-    assert.equal(descriptorInspections, 2);
-    assert.deepEqual(readFileSync(owned), bytes);
-    assert.deepEqual(readFileSync(persistent), bytes);
+    assert.deepEqual(readFileSync(proposalFile), proposalBytes);
+    assert.equal(lstatSync(proposalFile).ino, proposalIdentity.ino);
+    assert.equal(lstatSync(proposalFile).mode & 0o777, proposalIdentity.mode & 0o777);
     assert.equal(existsSync(plan.root), false);
-    assert.match(fx.chunks.stderr, /hard link|link count|exclusive|identity/i);
+    assert.match(fx.chunks.stderr, /--proposal-file/);
+    assert.match(fx.chunks.stderr, /creator.*(?:remove|cleanup)|creator-owned/i);
   } finally { fx.cleanup(); }
 });
 
-test('owned proposal consumption refuses a path replacement and preserves the replacement', async () => {
+test('activate CLI rejects --consume-proposal-file for malformed input without reading or changing it', async () => {
   const fx = cliFixture();
   try {
-    const ownedDirectory = join(fx.home, 'taskmem-owned-race');
-    mkdirSync(ownedDirectory, { mode: 0o700 });
-    const owned = join(ownedDirectory, 'activation.json');
-    const original = join(ownedDirectory, 'original.json');
-    writeFileSync(owned, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
-    fx.io.isTTY = true;
-    fx.io.prompt = async () => {
-      renameSync(owned, original);
-      writeFileSync(owned, 'replacement\n', { mode: 0o600 });
-      return 'yes';
-    };
-    assert.notEqual(await runTaskmemCli(['activate', '--consume-proposal-file', owned, '--json'], fx.io), 0);
-    assert.equal(readFileSync(owned, 'utf8'), 'replacement\n');
-    assert.equal(existsSync(original), true);
-    assert.equal(existsSync(join(fx.projects, fx.proposal.slug)), false);
-    assert.match(fx.chunks.stderr, /changed|identity/i);
-  } finally { fx.cleanup(); }
-});
-
-test('owned proposal consumption preserves a replacement installed immediately before descriptor open', async () => {
-  const fx = cliFixture();
-  try {
-    const ownedDirectory = join(fx.home, 'taskmem-owned-open-race');
-    mkdirSync(ownedDirectory, { mode: 0o700 });
-    const owned = join(ownedDirectory, 'activation.json');
-    const savedOriginal = join(ownedDirectory, 'saved-original.json');
-    const replacement = 'replacement-before-open\n';
-    writeFileSync(owned, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
-    const plan = planActivation(fx.proposal, fx.context);
-    fx.io.context = {
-      ...fx.context,
-      proposalFs: {
-        openSync(path, flags) {
-          renameSync(path, savedOriginal);
-          writeFileSync(path, replacement, { mode: 0o600 });
-          return openSync(path, flags);
-        },
-      },
-    };
+    const proposalFile = join(fx.home, 'creator-owned-malformed.json');
+    const proposalBytes = Buffer.from('{');
+    writeFileSync(proposalFile, proposalBytes, { mode: 0o600 });
+    const proposalIdentity = lstatSync(proposalFile);
     assert.notEqual(await runTaskmemCli([
-      'activate', '--consume-proposal-file', owned, '--confirm-plan', plan.plan_sha256, '--json',
+      'activate', '--consume-proposal-file', proposalFile, '--dry-run', '--json',
     ], fx.io), 0);
-    assert.equal(readFileSync(owned, 'utf8'), replacement);
-    assert.equal(existsSync(savedOriginal), true);
-    assert.equal(existsSync(plan.root), false);
-    assert.match(fx.chunks.stderr, /identity|changed/i);
+    assert.deepEqual(readFileSync(proposalFile), proposalBytes);
+    assert.equal(lstatSync(proposalFile).ino, proposalIdentity.ino);
+    assert.match(fx.chunks.stderr, /--proposal-file/);
+    assert.match(fx.chunks.stderr, /creator.*(?:remove|cleanup)|creator-owned/i);
   } finally { fx.cleanup(); }
 });
 
-test('descriptor-bound erasure preserves a replacement installed immediately before erase', async () => {
+test('activate CLI rejects --consume-proposal-file for oversized input without reading or changing it', async () => {
   const fx = cliFixture();
   try {
-    const ownedDirectory = join(fx.home, 'taskmem-owned-erase-race');
-    mkdirSync(ownedDirectory, { mode: 0o700 });
-    const owned = join(ownedDirectory, 'activation.json');
-    const movedOpenedInode = join(ownedDirectory, 'moved-opened-inode');
-    const replacement = 'replacement-before-erasure\n';
-    writeFileSync(owned, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
-    const plan = planActivation(fx.proposal, fx.context);
-    fx.io.context = {
-      ...fx.context,
-      proposalFs: {
-        ftruncateSync(fd, length) {
-          renameSync(owned, movedOpenedInode);
-          writeFileSync(owned, replacement, { mode: 0o600 });
-          ftruncateSync(fd, length);
-        },
-      },
-    };
+    const proposalFile = join(fx.home, 'creator-owned-oversized.json');
+    const proposalBytes = Buffer.from('x'.repeat(65_537));
+    writeFileSync(proposalFile, proposalBytes, { mode: 0o600 });
+    const proposalIdentity = lstatSync(proposalFile);
     assert.notEqual(await runTaskmemCli([
-      'activate', '--consume-proposal-file', owned, '--confirm-plan', plan.plan_sha256, '--json',
+      'activate', '--consume-proposal-file', proposalFile, '--dry-run', '--json',
     ], fx.io), 0);
-    assert.equal(readFileSync(owned, 'utf8'), replacement);
-    assert.equal(readFileSync(movedOpenedInode, 'utf8'), '');
-    assert.equal(existsSync(plan.root), false);
-    assert.match(fx.chunks.stderr, /tombstone|identity|changed/i);
-  } finally { fx.cleanup(); }
-});
-
-test('descriptor-bound erasure preserves a replacement installed immediately after erase', async () => {
-  const fx = cliFixture();
-  try {
-    const ownedDirectory = join(fx.home, 'taskmem-owned-after-erase-race');
-    mkdirSync(ownedDirectory, { mode: 0o700 });
-    const owned = join(ownedDirectory, 'activation.json');
-    const movedTombstone = join(ownedDirectory, 'moved-zero-tombstone');
-    const replacement = 'replacement-after-erasure\n';
-    writeFileSync(owned, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
-    const plan = planActivation(fx.proposal, fx.context);
-    fx.io.context = {
-      ...fx.context,
-      proposalFs: {
-        ftruncateSync,
-        fsyncSync(fd) {
-          renameSync(owned, movedTombstone);
-          writeFileSync(owned, replacement, { mode: 0o600 });
-          fsyncSync(fd);
-        },
-      },
-    };
-    assert.notEqual(await runTaskmemCli([
-      'activate', '--consume-proposal-file', owned, '--confirm-plan', plan.plan_sha256, '--json',
-    ], fx.io), 0);
-    assert.equal(readFileSync(owned, 'utf8'), replacement);
-    assert.equal(readFileSync(movedTombstone, 'utf8'), '');
-    assert.equal(existsSync(plan.root), false);
-    assert.match(fx.chunks.stderr, /tombstone|identity|changed/i);
-  } finally { fx.cleanup(); }
-});
-
-test('descriptor-bound consumption reports and preserves a dangling replacement at the original pathname', async () => {
-  const fx = cliFixture();
-  try {
-    const ownedDirectory = join(fx.home, 'taskmem-owned-dangling-original');
-    mkdirSync(ownedDirectory, { mode: 0o700 });
-    const owned = join(ownedDirectory, 'activation.json');
-    writeFileSync(owned, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
-    const plan = planActivation(fx.proposal, fx.context);
-    fx.io.context = {
-      ...fx.context,
-      proposalFs: {
-        ftruncateSync(fd, length) {
-          renameSync(owned, join(ownedDirectory, 'moved-zero-tombstone'));
-          symlinkSync(join(ownedDirectory, 'missing-replacement-target'), owned);
-          ftruncateSync(fd, length);
-        },
-      },
-    };
-    assert.notEqual(await runTaskmemCli([
-      'activate', '--consume-proposal-file', owned, '--confirm-plan', plan.plan_sha256, '--json',
-    ], fx.io), 0);
-    assert.equal(lstatSync(owned).isSymbolicLink(), true);
-    assert.equal(existsSync(plan.root), false);
-    assert.match(fx.chunks.stderr, /tombstone|identity|changed|replaced/i);
-  } finally { fx.cleanup(); }
-});
-
-test('matching owned proposal consumption retains the original inode as an empty private tombstone without pathname mutation', async () => {
-  const fx = cliFixture();
-  try {
-    const ownedDirectory = join(fx.home, 'taskmem-owned-tombstone');
-    mkdirSync(ownedDirectory, { mode: 0o700 });
-    const owned = join(ownedDirectory, 'activation.json');
-    writeFileSync(owned, `${JSON.stringify(fx.proposal)}\n`, { mode: 0o600 });
-    const originalIdentity = lstatSync(owned);
-    const plan = planActivation(fx.proposal, fx.context);
-    fx.io.context = {
-      ...fx.context,
-      proposalFs: { renameSync() { throw new Error('pathname rename is forbidden'); } },
-    };
-    assert.equal(await runTaskmemCli([
-      'activate', '--consume-proposal-file', owned, '--confirm-plan', plan.plan_sha256, '--json',
-    ], fx.io), 0, fx.chunks.stderr);
-    assert.deepEqual(readdirSync(ownedDirectory), ['activation.json']);
-    assert.equal(readFileSync(owned, 'utf8'), '');
-    const tombstone = lstatSync(owned);
-    assert.equal(tombstone.dev, originalIdentity.dev);
-    assert.equal(tombstone.ino, originalIdentity.ino);
-    assert.equal(tombstone.uid, process.getuid());
-    assert.equal(tombstone.mode & 0o777, 0o600);
-    assert.equal(tombstone.nlink, 1);
+    assert.deepEqual(readFileSync(proposalFile), proposalBytes);
+    assert.equal(lstatSync(proposalFile).ino, proposalIdentity.ino);
+    assert.match(fx.chunks.stderr, /--proposal-file/);
+    assert.match(fx.chunks.stderr, /creator.*(?:remove|cleanup)|creator-owned/i);
   } finally { fx.cleanup(); }
 });
