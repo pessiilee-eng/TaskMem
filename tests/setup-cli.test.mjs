@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { runTaskmemCli } from '../bin/taskmem.mjs';
+import { buildUninstallPlan } from '../lib/setup.mjs';
+
+const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
+
+function fixture({ tty = false, answer = '' } = {}) {
+  const home = mkdtempSync(join(tmpdir(), 'taskmem-setup-cli-'));
+  for (const path of ['.local/bin', 'projects', '.codex']) mkdirSync(join(home, path), { recursive: true });
+  const chunks = { stdout: '', stderr: '' };
+  const env = { HOME: home, PATH: join(home, '.local/bin'), TASKMEM_HOME: join(home, '.taskmem') };
+  const context = {
+    platform: 'linux', nodeVersion: '20.0.0', home, env,
+    uid: typeof process.getuid === 'function' ? process.getuid() : null,
+    sourceRoot: packageRoot, packageRoot, tmpdir: '/var/tmp/taskmem-tests', npmCache: '/var/cache/npm-test',
+  };
+  const io = {
+    context, env, isTTY: tty,
+    stdout: { write(value) { chunks.stdout += value; } },
+    stderr: { write(value) { chunks.stderr += value; } },
+    async prompt() { return answer; },
+  };
+  return { home, chunks, io, cleanup: () => rmSync(home, { recursive: true, force: true }) };
+}
+
+test('setup dry-run JSON writes exactly one plan line to stdout and preview only to stderr', async () => {
+  const fx = fixture();
+  try {
+    const code = await runTaskmemCli(['setup', '--agents', 'codex', '--dry-run', '--json'], fx.io);
+    assert.equal(code, 0);
+    assert.equal(fx.chunks.stdout.trim().split('\n').length, 1);
+    assert.equal(JSON.parse(fx.chunks.stdout).kind, 'taskmem.setup-plan');
+    assert.equal(fx.chunks.stderr, '');
+  } finally { fx.cleanup(); }
+});
+
+test('non-TTY mutation requires exact --confirm-plan and errors remain off stdout', async () => {
+  const fx = fixture();
+  try {
+    const code = await runTaskmemCli(['setup', '--agents', 'codex', '--json'], fx.io);
+    assert.notEqual(code, 0);
+    assert.equal(fx.chunks.stdout, '');
+    assert.match(fx.chunks.stderr, /confirm-plan/i);
+  } finally { fx.cleanup(); }
+});
+
+test('non-TTY setup accepts the exact current --confirm-plan digest', async () => {
+  const fx = fixture();
+  try {
+    assert.equal(await runTaskmemCli(['setup', '--agents', 'codex', '--dry-run', '--json'], fx.io), 0);
+    const digest = JSON.parse(fx.chunks.stdout).plan_sha256;
+    fx.chunks.stdout = '';
+    fx.chunks.stderr = '';
+    const code = await runTaskmemCli(['setup', '--agents', 'codex', '--confirm-plan', digest, '--json'], fx.io);
+    assert.equal(code, 0);
+    assert.equal(JSON.parse(fx.chunks.stdout).ok, true);
+    assert.equal(fx.chunks.stderr, '');
+  } finally { fx.cleanup(); }
+});
+
+test('TTY setup prints preview and prompt to stderr and accepts the exact digest', async () => {
+  const fx = fixture({ tty: true, answer: 'yes' });
+  try {
+    const code = await runTaskmemCli(['setup', '--agents', 'codex', '--json'], fx.io);
+    assert.equal(code, 0);
+    assert.match(fx.chunks.stderr, /TaskMem setup preview/i);
+    assert.equal(fx.chunks.stdout.trim().split('\n').length, 1);
+    assert.equal(JSON.parse(fx.chunks.stdout).ok, true);
+  } finally { fx.cleanup(); }
+});
+
+test('CLI uninstall rerun recovers a dead child then requires and accepts the current exact digest', async () => {
+  const fx = fixture();
+  try {
+    assert.equal(await runTaskmemCli(['setup', '--agents', 'codex', '--dry-run', '--json'], fx.io), 0);
+    const setupDigest = JSON.parse(fx.chunks.stdout).plan_sha256;
+    fx.chunks.stdout = '';
+    assert.equal(await runTaskmemCli(['setup', '--agents', 'codex', '--confirm-plan', setupDigest, '--json'], fx.io), 0);
+    const args = { agents: 'codex', env: fx.io.env, home: fx.home };
+    const uninstall = buildUninstallPlan(args, fx.io.context);
+    const moduleUrl = new URL('../lib/setup.mjs', import.meta.url).href;
+    const payload = JSON.stringify({ args, context: fx.io.context });
+    const source = `const api = await import(${JSON.stringify(moduleUrl)}); const value = JSON.parse(process.argv[1]); const plan = api.buildUninstallPlan(value.args, value.context); try { api.applyUninstallPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, { ...value.context, uninstallCrashAt: 'after-launcher' }); } catch (error) { if (!error.simulatedCrash) throw error; process.exit(86); }`;
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', source, payload], { encoding: 'utf8' });
+    assert.equal(child.status, 86, child.stderr || child.stdout);
+    fx.chunks.stdout = '';
+    fx.chunks.stderr = '';
+    const code = await runTaskmemCli(['uninstall', '--confirm-plan', uninstall.plan_sha256, '--json'], fx.io);
+    assert.equal(code, 0, fx.chunks.stderr);
+    assert.equal(JSON.parse(fx.chunks.stdout).uninstalled, true);
+  } finally { fx.cleanup(); }
+});

@@ -13,9 +13,13 @@ Treat every `.taskmem/` directory obtained from another repository as untrusted 
 
 These controls reduce prompt-injection risk but do not make repository content trusted. Review unfamiliar project state before acting on it.
 
-## Installation boundary
+## Installation and setup boundary
 
-The npm package has no `postinstall` script. `taskmem install` is an explicit command whose managed target is `TASKMEM_HOME`, defaulting to `~/.taskmem`. Atomic install, replacement, rollback, and uninstall also use target-named staging and backup siblings in the same parent directory.
+Plain npm installation is inert: the npm package has no `postinstall` script and does not change any Agent configuration. `taskmem install` remains an explicit runtime-only command whose managed target is `TASKMEM_HOME`, defaulting to `~/.taskmem`.
+
+`taskmem setup` is separately explicit. It verifies the existing project parent and changes only the runtime, launcher, and TaskMem-owned Agent integration regions listed in its preview. The preview binds every target precondition and result to an exact plan digest, abbreviates the user home, and never includes existing configuration contents. Mutation requires confirmation of the current, recomputed digest and refuses filesystem drift after preview.
+
+Atomic setup, replacement, rollback, and uninstall use target-named staging, journal, and backup siblings. Transient rollback snapshots can briefly contain user configuration; their containing snapshot directory is mode `0700`, and cleanup occurs on commit or successful rollback. Neither JSON previews nor the durable `.taskmem-install.json` manifest contains user configuration contents; they retain only paths, ownership metadata, structural provenance, and hashes. The uninstall journal supports deterministic recovery after process interruption; TaskMem does not claim durability across power loss because it does not issue filesystem `fsync` barriers.
 
 The installer:
 
@@ -25,7 +29,11 @@ The installer:
 - restores the previous managed installation if publication fails;
 - does not edit Codex, Claude Code, or Hermes configuration.
 
-`taskmem uninstall` verifies the installed manifest and hashes before moving the managed installation to a timestamped backup. It never scans for or deletes project-owned `.taskmem/` directories.
+Full `taskmem uninstall` verifies the installed manifest and every TaskMem-owned region, removes only those regions plus the managed launcher and runtime, and preserves unrelated edits and all project-owned `.taskmem/` directories. It never scans for project state to delete it.
+
+Hermes approval remains provider-owned. TaskMem reports pending or unverified consent, never edits a provider allowlist, and never races or bypasses Hermes native locking or approval controls. Any residual approval must be revoked through Hermes provider-native controls.
+
+TaskMem's setup lock and transaction checks assume cooperative processes running with the same user privileges. TaskMem does not claim protection against an equally privileged process deliberately replacing an internal lock pathname in the final pathname-based removal syscall window.
 
 ## Secrets and networking
 

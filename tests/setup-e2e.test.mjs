@@ -1,0 +1,241 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { applySetupPlan, applyUninstallPlan, buildSetupPlan, buildUninstallPlan, doctorTaskmem, recoverInterruptedUninstall } from '../lib/setup.mjs';
+
+const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
+
+function fixture() {
+  const home = mkdtempSync(join(tmpdir(), 'taskmem-setup-e2e-'));
+  for (const path of ['.local/bin', 'projects', '.codex']) mkdirSync(join(home, path), { recursive: true });
+  const agents = join(home, '.codex', 'AGENTS.md');
+  writeFileSync(agents, 'keep this unrelated rule\n');
+  const projectMemory = join(home, 'projects', 'kept', '.taskmem');
+  mkdirSync(projectMemory, { recursive: true });
+  writeFileSync(join(projectMemory, 'STATE.md'), 'preserve project state\n');
+  const env = { HOME: home, PATH: join(home, '.local/bin'), TASKMEM_HOME: join(home, '.taskmem') };
+  const context = {
+    platform: 'linux', nodeVersion: '20.0.0', home, env,
+    uid: typeof process.getuid === 'function' ? process.getuid() : null,
+    sourceRoot: packageRoot, packageRoot, tmpdir: '/var/tmp/taskmem-tests', npmCache: '/var/cache/npm-test',
+  };
+  return { home, agents, projectMemory, context, args: { agents: 'codex', env, home }, cleanup: () => rmSync(home, { recursive: true, force: true }) };
+}
+
+test('setup is repeatable, doctor is ready, and uninstall preserves unrelated and project state', () => {
+  const fx = fixture();
+  try {
+    let plan = buildSetupPlan(fx.args, fx.context);
+    assert.equal(applySetupPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, fx.context).ok, true);
+    const installedContext = { ...fx.context, packageRoot: join(fx.home, '.taskmem') };
+    plan = buildSetupPlan(fx.args, installedContext);
+    assert.equal(plan.operations.find(operation => operation.id === 'launcher').action, 'adopt-launcher');
+    assert.match(plan.operations.find(operation => operation.id === 'codex').action, /^adopt-/);
+    assert.equal(applySetupPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, installedContext).ok, true);
+
+    const doctor = doctorTaskmem(fx.args, fx.context);
+    assert.deepEqual(doctor, {
+      ok: true, ready: true, kind: 'taskmem.doctor', runtime: 'healthy', launcher: 'healthy',
+      integrations: { codex: 'healthy' }, project_parent: 'healthy', pending_actions: [],
+    });
+
+    const uninstall = buildUninstallPlan(fx.args, fx.context);
+    assert.equal(applyUninstallPlan(uninstall, { confirmedPlanSha256: uninstall.plan_sha256 }, fx.context).ok, true);
+    assert.equal(existsSync(join(fx.home, '.taskmem')), false);
+    assert.equal(readFileSync(fx.agents, 'utf8'), 'keep this unrelated rule\n');
+    assert.equal(readFileSync(join(fx.projectMemory, 'STATE.md'), 'utf8'), 'preserve project state\n');
+  } finally { fx.cleanup(); }
+});
+
+test('Hermes doctor distinguishes structural health from provider-owned consent readiness', () => {
+  const fx = fixture();
+  mkdirSync(join(fx.home, '.hermes'), { recursive: true });
+  try {
+    const args = { ...fx.args, agents: 'hermes', hermesHome: join(fx.home, '.hermes') };
+    const plan = buildSetupPlan(args, fx.context);
+    applySetupPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, fx.context);
+    const pending = doctorTaskmem(args, fx.context);
+    assert.equal(pending.ok, true);
+    assert.equal(pending.ready, false);
+    assert.equal(pending.integrations.hermes, 'configured_pending_consent');
+    assert.deepEqual(pending.pending_actions, [
+      'Approve the exact TaskMem pre_llm_call command through Hermes provider-native first-use consent.',
+    ]);
+    const unverified = doctorTaskmem({ ...args, consentSnapshots: ['{bad', '{bad'] }, fx.context);
+    assert.equal(unverified.ok, true);
+    assert.equal(unverified.ready, false);
+    assert.equal(unverified.integrations.hermes, 'consent_state_unverified');
+    assert.match(buildUninstallPlan(args, fx.context).provider_native_revocation_guidance, /provider-native/);
+  } finally { fx.cleanup(); }
+});
+
+function installedFixture() {
+  const fx = fixture();
+  const plan = buildSetupPlan(fx.args, fx.context);
+  applySetupPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, fx.context);
+  return fx;
+}
+
+test('uninstall rejects digest mismatch and target drift without mutation', () => {
+  const fx = installedFixture();
+  try {
+    const plan = buildUninstallPlan(fx.args, fx.context);
+    assert.throws(() => applyUninstallPlan(plan, { confirmedPlanSha256: `sha256:${'0'.repeat(64)}` }, fx.context), /confirmation digest/i);
+    writeFileSync(fx.agents, `${readFileSync(fx.agents, 'utf8')}post-preview drift\n`);
+    assert.throws(() => applyUninstallPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, fx.context), /drift|managed|refus/i);
+    assert.equal(existsSync(join(fx.home, '.taskmem')), true);
+    assert.equal(existsSync(join(fx.home, '.local', 'bin', 'taskmem')), true);
+  } finally { fx.cleanup(); }
+});
+
+for (const failpoint of ['after-provider', 'after-launcher', 'after-runtime']) {
+  test(`uninstall restores every target after ${failpoint} mutation failure`, () => {
+    const fx = installedFixture();
+    try {
+      const plan = buildUninstallPlan(fx.args, fx.context);
+      const before = {
+        agents: readFileSync(fx.agents, 'utf8'),
+        launcher: readFileSync(plan.bin_target, 'utf8'),
+      };
+      assert.throws(
+        () => applyUninstallPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, { ...fx.context, uninstallFailpoint: failpoint }),
+        /Injected uninstall failure/,
+      );
+      assert.equal(readFileSync(fx.agents, 'utf8'), before.agents);
+      assert.equal(readFileSync(plan.bin_target, 'utf8'), before.launcher);
+      assert.equal(existsSync(plan.taskmem_home), true);
+      assert.deepEqual(readdirSync(fx.home).filter(name => name.includes('uninstall-backup') || name.endsWith('.setup.lock')), []);
+    } finally { fx.cleanup(); }
+  });
+}
+
+test('uninstall preserves 0700 recovery evidence when rollback itself fails', () => {
+  const fx = installedFixture();
+  try {
+    const plan = buildUninstallPlan(fx.args, fx.context);
+    assert.throws(
+      () => applyUninstallPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, {
+        ...fx.context, uninstallFailpoint: 'after-provider', uninstallRollbackFailpoint: 'provider',
+      }),
+      /rollback.*failed|recovery evidence/i,
+    );
+    const evidence = readdirSync(fx.home).find(name => name.includes('uninstall-backup'));
+    assert.ok(evidence);
+    assert.equal((lstatSync(join(fx.home, evidence)).mode & 0o777), 0o700);
+  } finally { fx.cleanup(); }
+});
+
+test('uninstall lock cleanup preserves a replacement lock identity', () => {
+  const fx = installedFixture();
+  try {
+    const plan = buildUninstallPlan(fx.args, fx.context);
+    const lock = `${plan.taskmem_home}.setup.lock`;
+    const replacement = '{"pid":999999}\n';
+    assert.throws(() => applyUninstallPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, {
+      ...fx.context,
+      onUninstallEvent(label) {
+        if (label !== 'lock-written') return;
+        renameSync(lock, `${lock}.original`);
+        writeFileSync(lock, replacement, { mode: 0o600 });
+      },
+    }), /lock.*changed|ownership/i);
+    assert.equal(readFileSync(lock, 'utf8'), replacement);
+    assert.equal(existsSync(plan.taskmem_home), true);
+  } finally { fx.cleanup(); }
+});
+
+function crashUninstall(fx, crashAt) {
+  const moduleUrl = new URL('../lib/setup.mjs', import.meta.url).href;
+  const payload = JSON.stringify({ args: fx.args, context: fx.context, crashAt });
+  const source = `const api = await import(${JSON.stringify(moduleUrl)}); const value = JSON.parse(process.argv[1]); const plan = api.buildUninstallPlan(value.args, value.context); try { api.applyUninstallPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, { ...value.context, uninstallCrashAt: value.crashAt }); } catch (error) { if (!error.simulatedCrash) throw error; process.exit(86); }`;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', source, payload], { encoding: 'utf8' });
+  assert.equal(child.status, 86, child.stderr || child.stdout);
+}
+
+for (const crashAt of ['after-provider', 'after-launcher', 'after-runtime']) {
+  test(`real child death at ${crashAt} is detected and deterministically rolled back`, () => {
+    const fx = installedFixture();
+    try {
+      const originalPlan = buildUninstallPlan(fx.args, fx.context);
+      crashUninstall(fx, crashAt);
+      const diagnosis = doctorTaskmem(fx.args, fx.context);
+      assert.equal(diagnosis.ok, false);
+      assert.equal(diagnosis.runtime, 'interrupted');
+      assert.equal(recoverInterruptedUninstall(fx.args, fx.context).action, 'rolled-back-interrupted-uninstall');
+      const rebuilt = buildUninstallPlan(fx.args, fx.context);
+      assert.equal(rebuilt.plan_sha256, originalPlan.plan_sha256);
+      assert.equal(readFileSync(fx.agents, 'utf8').includes('keep this unrelated rule'), true);
+    } finally { fx.cleanup(); }
+  });
+}
+
+test('recovery interruption preserves evidence and the next recovery converges', () => {
+  const fx = installedFixture();
+  try {
+    crashUninstall(fx, 'after-provider');
+    assert.throws(
+      () => recoverInterruptedUninstall(fx.args, { ...fx.context, uninstallRecoveryFailpoint: 'after-recovery-codex' }),
+      /rollback failed|evidence/i,
+    );
+    assert.ok(readdirSync(fx.home).some(name => name.includes('uninstall-journal')));
+    assert.equal(recoverInterruptedUninstall(fx.args, fx.context).action, 'rolled-back-interrupted-uninstall');
+    assert.equal(doctorTaskmem(fx.args, fx.context).ok, true);
+  } finally { fx.cleanup(); }
+});
+
+test('initial atomic journal temp is promoted, while ambiguous candidates are preserved and refused', () => {
+  const fx = installedFixture();
+  try {
+    crashUninstall(fx, 'after-journal-temp');
+    const temp = readdirSync(fx.home).find(name => name.includes('uninstall-journal.json.tmp-'));
+    assert.ok(temp);
+    const second = `${temp}-ambiguous`;
+    cpSync(join(fx.home, temp), join(fx.home, second));
+    assert.throws(() => recoverInterruptedUninstall(fx.args, fx.context), /ambiguous/i);
+    assert.equal(existsSync(join(fx.home, temp)), true);
+    assert.equal(existsSync(join(fx.home, second)), true);
+    rmSync(join(fx.home, second));
+    assert.equal(recoverInterruptedUninstall(fx.args, fx.context).action, 'rolled-back-interrupted-uninstall');
+  } finally { fx.cleanup(); }
+});
+
+test('recovery reclaims dead locks but preserves canonical live-owner locks', () => {
+  const fx = installedFixture();
+  try {
+    const lock = `${join(fx.home, '.taskmem')}.setup.lock`;
+    writeFileSync(lock, `${JSON.stringify({ pid: process.pid })}\n`, { mode: 0o600 });
+    assert.throws(() => recoverInterruptedUninstall(fx.args, fx.context), /live process/i);
+    assert.equal(readFileSync(lock, 'utf8'), `${JSON.stringify({ pid: process.pid })}\n`);
+  } finally { fx.cleanup(); }
+});
+
+for (const failpoint of ['lock-opened', 'lock-written', 'lock-closed']) {
+  test(`lock ${failpoint} failure cleans only its creator-owned entry`, () => {
+    const fx = installedFixture();
+    try {
+      const plan = buildUninstallPlan(fx.args, fx.context);
+      assert.throws(
+        () => applyUninstallPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, { ...fx.context, uninstallLockFailpoint: failpoint }),
+        /Injected uninstall failure/,
+      );
+      assert.equal(lstatSync(plan.taskmem_home).isDirectory(), true);
+      assert.equal(existsSync(`${plan.taskmem_home}.setup.lock`), false);
+      assert.equal(readdirSync(fx.home).some(name => name.includes('uninstall-journal') || name.includes('uninstall-backup')), false);
+    } finally { fx.cleanup(); }
+  });
+}
+
+test('real child death in committing phase completes uninstall instead of restoring it', () => {
+  const fx = installedFixture();
+  try {
+    crashUninstall(fx, 'after-committing');
+    const recovered = recoverInterruptedUninstall(fx.args, fx.context);
+    assert.equal(recovered.action, 'completed-interrupted-uninstall');
+    assert.equal(existsSync(join(fx.home, '.taskmem')), false);
+    assert.equal(existsSync(join(fx.home, '.local', 'bin', 'taskmem')), false);
+  } finally { fx.cleanup(); }
+});
