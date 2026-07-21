@@ -126,6 +126,8 @@ for (const [label, source] of [
   ['ssh with arguments', "run('ssh -T git@example.invalid');\n"],
   ['absolute scp with arguments', "run('/usr/bin/scp file git@example.invalid:/tmp/file');\n"],
   ['absolute socat with arguments', "run('/usr/local/bin/socat TCP:example.invalid:443 STDIO');\n"],
+  ['current-relative curl command', "exec('./curl --fail https://example.invalid');\n"],
+  ['parent-relative wget command', "exec('../../tools/wget --quiet https://example.invalid');\n"],
 ]) {
   test(`runtime policy rejects ${label}`, () => {
     const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
@@ -142,6 +144,15 @@ for (const [label, source] of [
 for (const [label, source] of [
   ['shell direct command', '#!/bin/sh\ncurl --fail https://example.invalid\n'],
   ['shell assigned command', '#!/bin/sh\ndownloader=/usr/bin/wget\n"$downloader" --quiet https://example.invalid\n'],
+  ['shell backslash-prefixed command', '#!/bin/sh\n\\curl --fail https://example.invalid\n'],
+  ['shell current-relative command', '#!/bin/sh\n./curl --fail https://example.invalid\n'],
+  ['shell parent-relative command', '#!/bin/sh\n../bin/curl --fail https://example.invalid\n'],
+  ['shell escaped curl name', '#!/bin/sh\nc\\url --fail https://example.invalid\n'],
+  ['shell escaped wget name', '#!/bin/sh\nw\\get --quiet https://example.invalid\n'],
+  ['shell escaped nc name', '#!/bin/sh\nn\\c -vz example.invalid 443\n'],
+  ['shell escaped ssh name', '#!/bin/sh\ns\\sh -T git@example.invalid\n'],
+  ['shell escaped scp name', '#!/bin/sh\ns\\cp file git@example.invalid:/tmp/file\n'],
+  ['shell escaped socat name', '#!/bin/sh\nso\\cat TCP:example.invalid:443 STDIO\n'],
 ]) {
   test(`runtime policy rejects ${label}`, () => {
     const fx = fixture({ 'package.json': '{}\n', 'adapters/bad.sh': source });
