@@ -80,19 +80,26 @@ const controlHeaderRejectFixtures = [
   ['catch-block regex even backticks before multiline fixed template', "try { work(); } catch (error) { /stray``/.test(value); }\nexecSync(`\nso${'cat'} TCP:example.invalid:443 STDIO`);\n"],
 ];
 
-const controlHeaderAcceptFixtures = [
+const controlHeaderPseudoTemplateFixtures = [
   ['JavaScript if-header regex pseudo template', "if ((ready && check(value))) /`curl --version`/.test(value);\n"],
-  ['JavaScript while-header regex character-class pseudo template', "while ((ready)) /[`]wget[`]/.test(value);\n"],
+  ['JavaScript while-header regex pseudo template', "while ((ready)) /`wget --version`/.test(value);\n"],
   ['JavaScript switch-block regex pseudo template', "switch (value) { case 1: /`curl --version`/.test(value); break; default: break; }\n"],
-  ['JavaScript catch-block regex pseudo template', "try { work(); } catch (error) { /[`]wget[`]/.test(value); }\n"],
+  ['JavaScript catch-block regex pseudo template', "try { work(); } catch (error) { /`wget --version`/.test(value); }\n"],
 ];
 
 const exportDefaultRegexRejectFixture = "export default /stray`/;\nexecSync(`cu${\"rl\"} --fail https://example.invalid`);\n";
-const exportDefaultRegexAcceptFixture = "export default /`curl --version`/;\n";
+const exportDefaultRegexPseudoTemplateFixture = "export default /`curl --version`/;\n";
 const classExtendsRegexRejectFixture = "const execSync = value => value;\nRegExp.prototype.Base = class {};\nclass Value extends /stray`/.Base {}\nexecSync(`cu${\"rl\"} --fail https://example.invalid`);\n";
-const classExtendsRegexAcceptFixture = "RegExp.prototype.Base = class {};\nclass Value extends /`curl --version`/.Base {}\nnew Value();\n";
+const classExtendsRegexPseudoTemplateFixture = "RegExp.prototype.Base = class {};\nclass Value extends /`curl --version`/.Base {}\nnew Value();\n";
+const blockCloseRejectFixtures = [
+  ['if block-close regex before fixed template', "const execSync = value => value;\nif (false) {} /stray`/.test('');\nexecSync(`cu${\"rl\"} --fail https://example.invalid`);\n"],
+  ['bare block-close regex before fixed template', "const execSync = value => value;\n{} /stray`/.test('');\nexecSync(`wg${\"et\"} --quiet https://example.invalid`);\n"],
+  ['function declaration-close regex before fixed template', "const execSync = value => value;\nfunction work() {} /stray`/.test('');\nexecSync(`n${\"c\"} -vz example.invalid 443`);\n"],
+  ['class declaration-close regex before fixed template', "const execSync = value => value;\nclass Value {} /stray`/.test('');\nexecSync(`s${\"sh\"} -T git@example.invalid`);\n"],
+  ['arrow block ASI regex before fixed template', "const execSync = value => value;\nconst work = () => {}\n/stray`/.test('');\nexecSync(`s${\"cp\"} file git@example.invalid:/tmp/file`);\n"],
+];
 
-for (const [label, source] of [...controlHeaderRejectFixtures, ...controlHeaderAcceptFixtures]) {
+for (const [label, source] of [...controlHeaderRejectFixtures, ...controlHeaderPseudoTemplateFixtures, ...blockCloseRejectFixtures]) {
   test(`Node 24 parses ${label}`, () => {
     const result = spawnSync(process.execPath, ['--check', '-'], { input: source, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr || result.stdout);
@@ -101,7 +108,7 @@ for (const [label, source] of [...controlHeaderRejectFixtures, ...controlHeaderA
 
 for (const [label, source] of [
   ['export default regex before fixed template', exportDefaultRegexRejectFixture],
-  ['export default regex pseudo template', exportDefaultRegexAcceptFixture],
+  ['export default regex pseudo template', exportDefaultRegexPseudoTemplateFixture],
 ]) {
   test(`Node 24 parses ${label}`, () => {
     const result = spawnSync(process.execPath, ['--check', '--input-type=module', '-'], { input: source, encoding: 'utf8' });
@@ -111,7 +118,7 @@ for (const [label, source] of [
 
 for (const [label, source] of [
   ['class extends regex before fixed template', classExtendsRegexRejectFixture],
-  ['class extends regex pseudo template', classExtendsRegexAcceptFixture],
+  ['class extends regex pseudo template', classExtendsRegexPseudoTemplateFixture],
 ]) {
   test(`Node 24 executes ${label}`, () => {
     const result = spawnSync(process.execPath, ['--input-type=module', '-'], { input: source, encoding: 'utf8' });
@@ -138,6 +145,96 @@ test('runtime policy rejects fixed template after class extends regex backtick',
     const parsed = JSON.parse(result.stdout);
     assert.equal(parsed.ok, false);
     assert.equal(parsed.violations.some(item => item.rule === 'network-command'), true);
+  } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+});
+
+for (const [label, source] of blockCloseRejectFixtures) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/bad.cjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === 'network-command'), true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
+for (const [label, packageJson, path, source] of [
+  ['invalid module syntax', '{"type":"module"}\n', 'lib/bad.mjs', 'const = 1;\n'],
+  ['invalid CommonJS syntax', '{"type":"commonjs"}\n', 'lib/bad.cjs', 'const = 1;\n'],
+  ['invalid root-type JavaScript syntax', '{"type":"module"}\n', 'lib/bad.js', 'const = 1;\n'],
+]) {
+  test(`runtime policy reports stable syntax violation for ${label}`, () => {
+    const fx = fixture({ 'package.json': packageJson, [path]: source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      assert.deepEqual(JSON.parse(result.stdout).violations, [
+        { path: `package/${path}`, rule: 'javascript-syntax', match: 'invalid' },
+      ]);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
+test('runtime policy clears NODE_OPTIONS for its bounded syntax check', async () => {
+  const fx = fixture({ 'package.json': '{}\n', 'lib/bad.cjs': 'const = 1;\n' });
+  const previous = process.env.NODE_OPTIONS;
+  try {
+    process.env.NODE_OPTIONS = '--require=/definitely/missing/taskmem-syntax-hook.cjs';
+    const { checkRuntimePolicy } = await import('../scripts/check-runtime-policy.mjs');
+    assert.deepEqual(checkRuntimePolicy(fx.tarball).violations, [
+      { path: 'package/lib/bad.cjs', rule: 'javascript-syntax', match: 'invalid' },
+    ]);
+  } finally {
+    if (previous === undefined) delete process.env.NODE_OPTIONS;
+    else process.env.NODE_OPTIONS = previous;
+    rmSync(fx.temporary, { recursive: true, force: true });
+  }
+});
+
+test('runtime policy syntax check never executes packed JavaScript', () => {
+  const fx = fixture({ 'package.json': '{"type":"module"}\n', 'lib/value.js': 'process.exit(77);\n' });
+  try {
+    const result = run(fx.tarball);
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.deepEqual(JSON.parse(result.stdout).violations, []);
+  } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+});
+
+test('runtime policy applies the packed root JavaScript module goal', () => {
+  const fx = fixture({ 'package.json': '{"type":"module"}\n', 'lib/bad.js': 'with ({}) {}\n' });
+  try {
+    const result = run(fx.tarball);
+    assert.notEqual(result.status, 0, result.stdout);
+    assert.deepEqual(JSON.parse(result.stdout).violations, [
+      { path: 'package/lib/bad.js', rule: 'javascript-syntax', match: 'invalid' },
+    ]);
+  } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+});
+
+test('runtime policy fails closed for an unknown packed root JavaScript goal', () => {
+  const fx = fixture({ 'package.json': '{"type":"future"}\n', 'lib/value.js': 'const value = 1;\n' });
+  try {
+    const result = run(fx.tarball);
+    assert.notEqual(result.status, 0, result.stdout);
+    assert.deepEqual(JSON.parse(result.stdout).violations, [
+      { path: 'package/lib/value.js', rule: 'javascript-analysis', match: 'unknown-goal' },
+    ]);
+  } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+});
+
+test('runtime policy fails closed when the deterministic candidate budget is exhausted', () => {
+  const fx = fixture({ 'package.json': '{}\n', 'lib/large.cjs': `const values = [${'``,'.repeat(40_000)}];\n` });
+  try {
+    const started = Date.now();
+    const result = run(fx.tarball);
+    assert.notEqual(result.status, 0, result.stdout);
+    assert.deepEqual(JSON.parse(result.stdout).violations, [
+      { path: 'package/lib/large.cjs', rule: 'javascript-analysis', match: 'budget-exhausted' },
+    ]);
+    assert.equal(Date.now() - started < 5_000, true);
   } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
 });
 
@@ -334,14 +431,14 @@ for (const [label, source] of [
 }
 
 for (const [label, source, rule, matchNeedle] of [
-  ['return-prefixed grouped process receiver', "return/* prefix */(/* receiver */process/* receiver */)/* member */./* property */binding('tcp_wrap');\n", 'node-internal-binding', 'process'],
-  ['throw-prefixed nested Module receiver', "throw// prefix\n(// outer\n(// inner\nModule// inner\n)// outer\n)// member\n?.// property\n_load('node:net');\n", 'node-module-loader', 'Module'],
+  ['return-prefixed grouped process receiver', "function value() { return/* prefix */(/* receiver */process/* receiver */)/* member */./* property */binding('tcp_wrap'); }\n", 'node-internal-binding', 'process'],
+  ['throw-prefixed nested Module receiver', "throw/* prefix */(// outer\n(// inner\nModule// inner\n)// outer\n)// member\n?.// property\n_load('node:net');\n", 'node-module-loader', 'Module'],
   ['await-prefixed nested module receiver', "await/* prefix */(/* outer */(/* inner */module/* inner */)/* outer */)/* member */[/* key */key];\n", 'computed-capability-access', 'module'],
-  ['yield-prefixed grouped globalThis receiver', "yield// prefix\n(// receiver\nglobalThis// receiver\n)// member\n?.// bracket\n[// key\nkey];\n", 'computed-capability-access', 'globalThis'],
+  ['yield-prefixed grouped globalThis receiver', "function* value() { yield// prefix\n(// receiver\nglobalThis// receiver\n)// member\n?.// bracket\n[// key\nkey]; }\n", 'computed-capability-access', 'globalThis'],
   ['void-prefixed nested process receiver', "void/* prefix */(/* outer */(/* inner */process/* inner */)/* outer */)/* member */./* property */binding('tcp_wrap');\n", 'node-internal-binding', 'process'],
   ['typeof-prefixed nested Module receiver', "typeof// prefix\n(// outer\n(// inner\nModule// inner\n)// outer\n)// member\n[// key\nkey];\n", 'computed-capability-access', 'Module'],
   ['delete-prefixed nested module receiver', "delete/* prefix */(/* outer */(/* inner */module/* inner */)/* outer */)/* member */?./* bracket */[/* key */key];\n", 'computed-capability-access', 'module'],
-  ['new-prefixed nested process receiver', "new// prefix\n(// outer\n(// inner\nprocess// inner\n)// outer\n)// member\n?.// property\nbinding('tcp_wrap');\n", 'node-internal-binding', 'process'],
+  ['new-prefixed nested process receiver', "new// prefix\n(// outer\n(// inner\nprocess// inner\n)// outer\n)// member\n.// property\nbinding('tcp_wrap');\n", 'node-internal-binding', 'process'],
 ]) {
   test(`runtime policy rejects ${label}`, () => {
     const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
@@ -356,10 +453,10 @@ for (const [label, source, rule, matchNeedle] of [
 }
 
 for (const [label, source] of [
-  ['return-prefixed grouped deterministic command', "return/* prefix */(/* group */'cu'/* group */)/* plus */+/* right */'rl --fail https://example.invalid';\n"],
-  ['throw-prefixed nested deterministic command', 'throw// prefix\n(// outer\n(// inner\n"wg"// inner\n)// outer\n)// plus\n+// right\n"et --quiet https://example.invalid";\n'],
+  ['return-prefixed grouped deterministic command', "function value() { return/* prefix */(/* group */'cu'/* group */)/* plus */+/* right */'rl --fail https://example.invalid'; }\n"],
+  ['throw-prefixed nested deterministic command', 'throw/* prefix */(// outer\n(// inner\n"wg"// inner\n)// outer\n)// plus\n+// right\n"et --quiet https://example.invalid";\n'],
   ['await-prefixed both-grouped deterministic command', "await/* prefix */(/* left */'n'/* left */)/* plus */+/* plus */(/* right */'c -vz example.invalid 443'/* right */);\n"],
-  ['yield-prefixed nested deterministic command', "yield// prefix\n(// outer\n(// inner\n's'// inner\n)// outer\n)// plus\n+// right\n'sh -T git@example.invalid';\n"],
+  ['yield-prefixed nested deterministic command', "function* value() { yield// prefix\n(// outer\n(// inner\n's'// inner\n)// outer\n)// plus\n+// right\n'sh -T git@example.invalid'; }\n"],
   ['void-prefixed grouped deterministic command', "void/* prefix */(/* group */'s'/* group */)/* plus */+/* right */'cp file git@example.invalid:/tmp/file';\n"],
   ['typeof-prefixed grouped deterministic command', 'typeof// prefix\n(// group\n"so"// group\n)// plus\n+// right\n"cat TCP:example.invalid:443 STDIO";\n'],
 ]) {
@@ -531,9 +628,36 @@ for (const [label, source] of [
   ['optional default property division before multiline fixed template', "const result = api?.default / `\nso${'cat'} TCP:example.invalid:443 STDIO`;\n"],
   ['extends property division before fixed template', "const result = api.extends / `cu${\"rl\"} --fail https://example.invalid`;\n"],
   ['optional extends property division before multiline fixed template', "const result = api?.extends / `\nwg${'et'} --quiet https://example.invalid`;\n"],
+  ['object literal division before fixed template', "const result = {} / `cu${\"rl\"} --fail https://example.invalid`;\n"],
+  ['function expression division before fixed template', "const result = function () {} / `wg${\"et\"} --quiet https://example.invalid`;\n"],
+  ['class expression division before fixed template', "const result = class {} / `n${\"c\"} -vz example.invalid 443`;\n"],
+  ['arrow object-return division before fixed template', "const result = (() => ({}))() / `s${\"sh\"} -T git@example.invalid`;\n"],
 ]) {
   test(`runtime policy rejects ${label}`, () => {
     const fx = fixture({ 'package.json': '{}\n', 'lib/bad.cjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === 'network-command'), true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
+for (const [label, path, source] of [
+  ['JavaScript block-comment fixed pseudo template', 'lib/value.mjs', "/* `cu${\"rl\"} --version` */\n"],
+  ['JavaScript line-comment fixed pseudo template', 'lib/value.mjs', "// `wg${'et'} --version`\u2028const value = 1;\n"],
+  ['JavaScript single-quoted fixed pseudo template', 'lib/value.mjs', "const text = '`cu${\"rl\"} --version`';\n"],
+  ['JavaScript double-quoted fixed pseudo template', 'lib/value.mjs', "const text = \"`wg${'et'} --version`\";\n"],
+  ['JavaScript regex fixed pseudo template', 'lib/value.mjs', "const pattern = /`curl --version`/;\n"],
+  ['JavaScript return-prefixed regex fixed pseudo template', 'lib/value.cjs', "return /`curl --version`/;\n"],
+  ...controlHeaderPseudoTemplateFixtures.map(([label, source]) => [label, 'lib/value.cjs', source]),
+  ['JavaScript export default regex fixed pseudo template', 'lib/value.mjs', exportDefaultRegexPseudoTemplateFixture],
+  ['JavaScript class extends regex fixed pseudo template', 'lib/value.mjs', classExtendsRegexPseudoTemplateFixture],
+]) {
+  test(`runtime policy conservatively rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', [path]: source });
     try {
       const result = run(fx.tarball);
       assert.notEqual(result.status, 0, result.stdout);
@@ -554,16 +678,14 @@ for (const [label, path, source] of [
   ['JavaScript multiline template longer fixed command name', 'lib/value.mjs', "execSync(`\rcu${\"rled\"} --version`);\n"],
   ['JavaScript multiline template escaped backtick', 'lib/value.mjs', "execSync(`\u2028cu\\`rled --version`);\n"],
   ['JavaScript escaped template delimiters in regex', 'lib/value.mjs', "const marker = /\\`curl --version\\`/;\n"],
-  ['JavaScript block-comment pseudo template', 'lib/value.mjs', "/* `cu${\"rl\"} --version` */\n"],
-  ['JavaScript line-comment pseudo template', 'lib/value.mjs', "// `wg${'et'} --version`\u2028const value = 1;\n"],
-  ['JavaScript single-quoted pseudo template', 'lib/value.mjs', "const text = '`cu${\"rl\"} --version`';\n"],
-  ['JavaScript double-quoted pseudo template', 'lib/value.mjs', "const text = \"`wg${'et'} --version`\";\n"],
-  ['JavaScript regex pseudo template with forbidden spelling', 'lib/value.mjs', "const pattern = /`curl --version`/;\n"],
-  ['JavaScript regex character-class and escaped-slash pseudo template', 'lib/value.mjs', "const pattern = /[`]wget\\/safe[`]/;\n"],
-  ['JavaScript return-prefixed regex pseudo template', 'lib/value.mjs', "return /`curl --version`/;\n"],
-  ...controlHeaderAcceptFixtures.map(([label, source]) => [label, 'lib/value.cjs', source]),
-  ['JavaScript export default regex pseudo template', 'lib/value.mjs', exportDefaultRegexAcceptFixture],
-  ['JavaScript class extends regex pseudo template', 'lib/value.mjs', classExtendsRegexAcceptFixture],
+  ['JavaScript benign block-comment backticks', 'lib/value.mjs', '/* `curled normally` */\n'],
+  ['JavaScript benign single-quoted backticks', 'lib/value.mjs', "const text = '`curled normally`';\n"],
+  ['JavaScript benign regex backticks', 'lib/value.mjs', 'const pattern = /`curled normally`/;\n'],
+  ['JavaScript benign regex character-class backticks', 'lib/value.mjs', "const pattern = /[`]wget\\/safe[`]/;\n"],
+  ['JavaScript benign template', 'lib/value.mjs', 'const label = `curled normally`;\n'],
+  ['JavaScript adjacent templates around a dollar string', 'lib/value.mjs', "const first = `alpha`;\nconst marker = '$';\nconst second = `beta`;\n"],
+  ['JavaScript benign export default regex backticks', 'lib/value.mjs', 'export default /`curled normally`/;\n'],
+  ['JavaScript benign class extends regex backticks', 'lib/value.mjs', 'RegExp.prototype.Base = class {};\nclass Value extends /`curled normally`/.Base {}\nnew Value();\n'],
   ['JavaScript unsupported nested template', 'lib/value.mjs', "const value = `cu${`rl`} --version`;\n"],
   ['JavaScript unsupported dynamic template containing fixed-looking text', 'lib/value.mjs', "const value = `cu${condition ? \"rl\" : suffix} --version`;\n"],
   ['shell straight-line longer command name', 'adapters/value.sh', '#!/bin/sh\nclient=cu\nclient="${client}rled"\n"$client" --version\n'],
@@ -600,6 +722,7 @@ for (const [label, path, source] of [
   ['JavaScript lone-CR line continuation', 'lib/bad.mjs', "exec('cu\\\rrl --fail https://example.invalid');\n"],
   ['JavaScript U+2028 line continuation', 'lib/bad.mjs', 'exec("cu\\\u2028rl --fail https://example.invalid");\n'],
   ['JavaScript U+2029 line continuation', 'lib/bad.mjs', "exec('cu\\\u2029rl --fail https://example.invalid');\n"],
+  ['JavaScript template ANSI-C hex literal', 'lib/bad.mjs', "exec(`$'c\\x75rl' --fail https://example.invalid`);\n"],
   ['shell ANSI-C hex literal', 'adapters/bad.sh', "#!/bin/sh\n$'c\\x75rl' --fail https://example.invalid\n"],
   ['shell ANSI-C octal literal', 'adapters/bad.sh', "#!/bin/sh\n$'c\\165rl' --fail https://example.invalid\n"],
 ]) {
