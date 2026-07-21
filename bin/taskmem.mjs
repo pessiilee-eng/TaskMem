@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-import { randomUUID } from 'node:crypto';
-import { closeSync, constants as fsConstants, existsSync, fstatSync, ftruncateSync, lstatSync, openSync, readFileSync, renameSync } from 'node:fs';
+import { closeSync, constants as fsConstants, existsSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, openSync, readFileSync } from 'node:fs';
 import { dirname, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, runCli, TaskmemError } from '../lib/core.mjs';
@@ -156,34 +155,25 @@ function readProposal(args, context = {}) {
         throw new TaskmemError('Owned proposal directory changed identity before secure consumption');
       }
       let currentFd;
-      try { currentFd = openSync(path, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0)); }
+      const openForConsume = context.proposalFs?.openSync || openSync;
+      try { currentFd = openForConsume(path, fsConstants.O_RDWR | (fsConstants.O_NOFOLLOW || 0)); }
       catch (error) { throw new TaskmemError(`Owned proposal file changed before secure consumption: ${error.message}`); }
       try {
         assertProposalIdentity(fstatSync(currentFd), expected, 'Owned proposal file');
-        const quarantineId = context.proposalRandomUUID?.() || randomUUID();
-        if (!/^[a-f0-9-]+$/u.test(quarantineId)) throw new TaskmemError('Owned proposal quarantine identifier is invalid');
-        const quarantine = join(parent.path, `.taskmem-consumed-${quarantineId}`);
-        if (directEntry(quarantine)) throw new TaskmemError('Owned proposal quarantine pathname collision');
-        const move = context.proposalFs?.renameSync || renameSync;
-        move(path, quarantine);
-        let quarantineFd;
-        try { quarantineFd = openSync(quarantine, fsConstants.O_RDWR | (fsConstants.O_NOFOLLOW || 0)); }
-        catch (error) { throw new TaskmemError(`Owned proposal quarantine changed before descriptor binding: ${error.message}`); }
-        try {
-          assertProposalIdentity(fstatSync(quarantineFd), expected, 'Owned proposal quarantine');
-          if (directEntry(path)) throw new TaskmemError('Owned proposal original pathname was replaced during quarantine');
-          const erase = context.proposalFs?.ftruncateSync || ftruncateSync;
-          erase(quarantineFd, 0);
-          const erased = fstatSync(quarantineFd);
-          assertProposalIdentity(erased, expected, 'Owned proposal quarantine descriptor');
-          if (erased.size !== 0) throw new TaskmemError('Owned proposal quarantine descriptor was not erased');
-          if (directEntry(path)) throw new TaskmemError('Owned proposal original pathname was replaced during erasure');
-          let tombstone;
-          try { tombstone = lstatSync(quarantine); }
-          catch (error) { throw new TaskmemError(`Owned proposal quarantine changed after descriptor erasure: ${error.message}`); }
-          assertProposalIdentity(tombstone, expected, 'Owned proposal quarantine tombstone');
-          if (tombstone.size !== 0) throw new TaskmemError('Owned proposal quarantine tombstone is not content-free');
-        } finally { closeSync(quarantineFd); }
+        const rebound = directEntry(path);
+        if (!rebound) throw new TaskmemError('Owned proposal pathname disappeared before descriptor erasure');
+        assertProposalIdentity(rebound, expected, 'Owned proposal pathname');
+        const erase = context.proposalFs?.ftruncateSync || ftruncateSync;
+        erase(currentFd, 0);
+        const sync = context.proposalFs?.fsyncSync || fsyncSync;
+        sync(currentFd);
+        const erased = fstatSync(currentFd);
+        assertProposalIdentity(erased, expected, 'Owned proposal descriptor');
+        if (erased.size !== 0) throw new TaskmemError('Owned proposal descriptor was not erased');
+        const tombstone = directEntry(path);
+        if (!tombstone) throw new TaskmemError('Owned proposal tombstone disappeared after descriptor erasure');
+        assertProposalIdentity(tombstone, expected, 'Owned proposal tombstone');
+        if (tombstone.size !== 0) throw new TaskmemError('Owned proposal tombstone is not content-free');
       } finally { closeSync(currentFd); }
     };
     return { proposal, consume };
