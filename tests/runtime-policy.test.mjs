@@ -263,6 +263,68 @@ for (const [label, source] of [
   });
 }
 
+for (const [label, source, rule, matchNeedle] of [
+  ['return-prefixed grouped process receiver', "return/* prefix */(/* receiver */process/* receiver */)/* member */./* property */binding('tcp_wrap');\n", 'node-internal-binding', 'process'],
+  ['throw-prefixed nested Module receiver', "throw// prefix\n(// outer\n(// inner\nModule// inner\n)// outer\n)// member\n?.// property\n_load('node:net');\n", 'node-module-loader', 'Module'],
+  ['await-prefixed nested module receiver', "await/* prefix */(/* outer */(/* inner */module/* inner */)/* outer */)/* member */[/* key */key];\n", 'computed-capability-access', 'module'],
+  ['yield-prefixed grouped globalThis receiver', "yield// prefix\n(// receiver\nglobalThis// receiver\n)// member\n?.// bracket\n[// key\nkey];\n", 'computed-capability-access', 'globalThis'],
+  ['void-prefixed nested process receiver', "void/* prefix */(/* outer */(/* inner */process/* inner */)/* outer */)/* member */./* property */binding('tcp_wrap');\n", 'node-internal-binding', 'process'],
+  ['typeof-prefixed nested Module receiver', "typeof// prefix\n(// outer\n(// inner\nModule// inner\n)// outer\n)// member\n[// key\nkey];\n", 'computed-capability-access', 'Module'],
+  ['delete-prefixed nested module receiver', "delete/* prefix */(/* outer */(/* inner */module/* inner */)/* outer */)/* member */?./* bracket */[/* key */key];\n", 'computed-capability-access', 'module'],
+  ['new-prefixed nested process receiver', "new// prefix\n(// outer\n(// inner\nprocess// inner\n)// outer\n)// member\n?.// property\nbinding('tcp_wrap');\n", 'node-internal-binding', 'process'],
+]) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === rule && item.match.includes(matchNeedle)), true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
+for (const [label, source] of [
+  ['return-prefixed grouped deterministic command', "return/* prefix */(/* group */'cu'/* group */)/* plus */+/* right */'rl --fail https://example.invalid';\n"],
+  ['throw-prefixed nested deterministic command', 'throw// prefix\n(// outer\n(// inner\n"wg"// inner\n)// outer\n)// plus\n+// right\n"et --quiet https://example.invalid";\n'],
+  ['await-prefixed both-grouped deterministic command', "await/* prefix */(/* left */'n'/* left */)/* plus */+/* plus */(/* right */'c -vz example.invalid 443'/* right */);\n"],
+  ['yield-prefixed nested deterministic command', "yield// prefix\n(// outer\n(// inner\n's'// inner\n)// outer\n)// plus\n+// right\n'sh -T git@example.invalid';\n"],
+  ['void-prefixed grouped deterministic command', "void/* prefix */(/* group */'s'/* group */)/* plus */+/* right */'cp file git@example.invalid:/tmp/file';\n"],
+  ['typeof-prefixed grouped deterministic command', 'typeof// prefix\n(// group\n"so"// group\n)// plus\n+// right\n"cat TCP:example.invalid:443 STDIO";\n'],
+]) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === 'network-command'), true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
+for (const [label, source] of [
+  ['identifier callee before grouped receiver', "wrap/* call */(/* receiver */process/* receiver */).binding('tcp_wrap');\n"],
+  ['member callee before grouped receiver', "api.wrap// call\n(// receiver\nprocess// receiver\n).binding('tcp_wrap');\n"],
+  ['optional-member callee before grouped receiver', "api?.wrap/* call */(/* receiver */process/* receiver */).binding('tcp_wrap');\n"],
+  ['completed call before grouped receiver', "wrap()/* call */(/* receiver */process/* receiver */).binding('tcp_wrap');\n"],
+  ['completed tag before grouped receiver', "tag`value`/* call */(/* receiver */process/* receiver */).binding('tcp_wrap');\n"],
+  ['keyword-named property before grouped receiver', "api.return/* call */(/* receiver */process/* receiver */).binding('tcp_wrap');\n"],
+  ['identifier callee before grouped deterministic literal', "wrap/* call */(/* group */'cu'/* group */)/* plus */+/* right */'rl --fail https://example.invalid';\n"],
+  ['keyword-named property before grouped deterministic literal', "api.return// call\n(// group\n'wg'// group\n)// plus\n+// right\n'et --quiet https://example.invalid';\n"],
+]) {
+  test(`runtime policy accepts ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/value.mjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.equal(result.status, 0, result.stderr || result.stdout);
+      assert.equal(JSON.parse(result.stdout).ok, true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
 for (const [label, source] of [
   ['left-parenthesized single-quoted grouped simple literal', "exec((/* grouped */'cu')/* plus */+/* right */'rl --fail https://example.invalid');\n"],
   ['left-parenthesized double-quoted grouped simple literal', 'exec((/* grouped */"wg")/* plus */+/* right */"et --quiet https://example.invalid");\n'],

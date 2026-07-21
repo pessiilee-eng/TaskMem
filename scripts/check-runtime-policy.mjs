@@ -12,6 +12,12 @@ const commandToken = /[^\s;&|()<>="'`]+/g;
 const javascriptTokenGap = String.raw`(?:(?:\s+)|(?:\/\*(?:[^*]|\*(?!\/))*\*\/)|(?:\/\/[^\r\n\u2028\u2029]*(?:\r\n|[\r\n\u2028\u2029]|$)))*`;
 const javascriptDirectMemberAccess = `${javascriptTokenGap}(?:\\?\\.|\\.)${javascriptTokenGap}`;
 const javascriptComputedMemberAccess = `${javascriptTokenGap}(?:\\?\\.${javascriptTokenGap}\\[|\\[)${javascriptTokenGap}`;
+const trailingJavascriptTokenGap = new RegExp(`${javascriptTokenGap}$`);
+const groupingPrefixKeywords = new Set([
+  'await', 'case', 'default', 'delete', 'do', 'else', 'extends', 'in',
+  'instanceof', 'new', 'of', 'return', 'throw', 'typeof', 'void', 'yield',
+]);
+const groupingExpressionEnding = /[A-Za-z0-9_$.)\]}"'`]/;
 
 function fail(message) { throw new Error(message); }
 
@@ -37,17 +43,24 @@ function archiveEntries(tarball) {
   });
 }
 
+function allowsTransparentGrouping(input, offset) {
+  const prefix = input.slice(0, offset).replace(trailingJavascriptTokenGap, '');
+  if (!prefix || !groupingExpressionEnding.test(prefix.at(-1))) return true;
+  const keyword = prefix.match(/[A-Za-z_$][A-Za-z0-9_$]*$/)?.[0];
+  if (!groupingPrefixKeywords.has(keyword)) return false;
+  const beforeKeyword = prefix.slice(0, -keyword.length).replace(trailingJavascriptTokenGap, '');
+  return !/[.#]$/.test(beforeKeyword);
+}
+
 function expandedLiterals(source) {
   let expanded = source;
   const groupedSimpleLiteral = new RegExp(`\\(${javascriptTokenGap}(['"])([^'"\\\\]*)\\1${javascriptTokenGap}\\)`, 'g');
-  const trailingTokenGap = new RegExp(`${javascriptTokenGap}$`);
   const concatenated = new RegExp(`(['"])([^'"\\\\]*)\\1${javascriptTokenGap}\\+${javascriptTokenGap}(['"])([^'"\\\\]*)\\3`, 'g');
   let previous;
   do {
     previous = expanded;
     expanded = expanded.replace(groupedSimpleLiteral, (all, quote, value, offset, input) => {
-      const prefix = input.slice(0, offset).replace(trailingTokenGap, '');
-      return prefix && /[A-Za-z0-9_$.)\]}"'`]/.test(prefix.at(-1)) ? all : `${quote}${value}${quote}`;
+      return allowsTransparentGrouping(input, offset) ? `${quote}${value}${quote}` : all;
     });
     expanded = expanded.replace(concatenated, (_all, quote, left, _rightQuote, right) => `${quote}${left}${right}${quote}`);
   } while (expanded !== previous);
@@ -57,13 +70,11 @@ function expandedLiterals(source) {
 function expandedKnownReceivers(source) {
   let expanded = source;
   const groupedKnownReceiver = new RegExp(`\\(${javascriptTokenGap}(process|Module|module|globalThis)${javascriptTokenGap}\\)`, 'g');
-  const trailingTokenGap = new RegExp(`${javascriptTokenGap}$`);
   let previous;
   do {
     previous = expanded;
     expanded = expanded.replace(groupedKnownReceiver, (all, receiver, offset, input) => {
-      const prefix = input.slice(0, offset).replace(trailingTokenGap, '');
-      return prefix && /[A-Za-z0-9_$.)\]}"'`]/.test(prefix.at(-1)) ? all : receiver;
+      return allowsTransparentGrouping(input, offset) ? receiver : all;
     });
   } while (expanded !== previous);
   return expanded;
