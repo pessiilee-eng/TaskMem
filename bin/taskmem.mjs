@@ -76,12 +76,12 @@ function preview(plan, io) {
 }
 
 function readProposal(args) {
-  const hasJson = typeof args['proposal-json'] === 'string';
-  const hasFile = typeof args['proposal-file'] === 'string';
-  const hasOwnedFile = Object.hasOwn(args, 'consume-proposal-file');
+  const hasOwnedFile = Object.keys(args).some((key) => key === 'consume-proposal-file' || key.startsWith('consume-proposal-file='));
   if (hasOwnedFile) {
     throw new TaskmemError('--consume-proposal-file is disabled; use --proposal-file and let the proposal creator remove the file after activation');
   }
+  const hasJson = typeof args['proposal-json'] === 'string';
+  const hasFile = typeof args['proposal-file'] === 'string';
   if (Number(hasJson) + Number(hasFile) !== 1) {
     throw new TaskmemError('Activate requires exactly one of --proposal-json or --proposal-file');
   }
