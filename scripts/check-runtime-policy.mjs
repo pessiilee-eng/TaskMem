@@ -9,7 +9,9 @@ const runtimeExtensions = /\.(?:[cm]?js|sh)$/;
 const networkModules = '(?:node:)?(?:http|https|http2|net|tls|dgram|dns)(?:\/promises)?';
 const forbiddenCommands = new Set(['curl', 'wget', 'nc', 'ssh', 'scp', 'socat']);
 const commandToken = /[^\s;&|()<>="'`]+/g;
-const javascriptTokenGap = String.raw`(?:(?:\s+)|(?:\/\*[\s\S]*?\*\/)|(?:\/\/[^\r\n\u2028\u2029]*(?:\r\n|[\r\n\u2028\u2029]|$)))*`;
+const javascriptTokenGap = String.raw`(?:(?:\s+)|(?:\/\*(?:[^*]|\*(?!\/))*\*\/)|(?:\/\/[^\r\n\u2028\u2029]*(?:\r\n|[\r\n\u2028\u2029]|$)))*`;
+const javascriptDirectMemberAccess = `${javascriptTokenGap}(?:\\?\\.|\\.)${javascriptTokenGap}`;
+const javascriptComputedMemberAccess = `${javascriptTokenGap}(?:\\?\\.${javascriptTokenGap}\\[|\\[)${javascriptTokenGap}`;
 
 function fail(message) { throw new Error(message); }
 
@@ -37,8 +39,21 @@ function archiveEntries(tarball) {
 
 function expandedLiterals(source) {
   let expanded = source;
+  const groupedSimpleLiteral = new RegExp(`\\(${javascriptTokenGap}(['"])([^'"\\\\]*)\\1${javascriptTokenGap}\\)`, 'g');
+  const trailingTokenGap = new RegExp(`${javascriptTokenGap}$`);
   const concatenated = new RegExp(`(['"])([^'"\\\\]*)\\1${javascriptTokenGap}\\+${javascriptTokenGap}(['"])([^'"\\\\]*)\\3`, 'g');
-  while (concatenated.test(expanded)) expanded = expanded.replace(concatenated, (_all, quote, left, _rightQuote, right) => `${quote}${left}${right}${quote}`);
+  let previous;
+  do {
+    previous = expanded;
+    expanded = expanded.replace(groupedSimpleLiteral, (all, quote, value, offset, input) => {
+      const prefix = input.slice(0, offset).replace(trailingTokenGap, '');
+      return prefix && /[A-Za-z0-9_$.)\]}"'`]/.test(prefix.at(-1)) ? all : `${quote}${value}${quote}`;
+    });
+  } while (expanded !== previous);
+  do {
+    previous = expanded;
+    expanded = expanded.replace(concatenated, (_all, quote, left, _rightQuote, right) => `${quote}${left}${right}${quote}`);
+  } while (expanded !== previous);
   return expanded;
 }
 
@@ -87,14 +102,14 @@ function scanSource(path, source) {
   }
   const checks = [
     ['network-module', new RegExp(`(?:from${javascriptTokenGap}|import${javascriptTokenGap}(?:\\(${javascriptTokenGap})?|require${javascriptTokenGap}\\(${javascriptTokenGap})['\"]${networkModules}['\"]`, 'g')],
-    ['network-global', new RegExp(`\\b(?:fetch|WebSocket|EventSource)\\b|globalThis${javascriptTokenGap}\\[${javascriptTokenGap}['"](?:fetch|WebSocket|EventSource)['"]${javascriptTokenGap}\\]`, 'g')],
+    ['network-global', new RegExp(`\\b(?:fetch|WebSocket|EventSource)\\b|globalThis${javascriptComputedMemberAccess}['"](?:fetch|WebSocket|EventSource)['"]${javascriptTokenGap}\\]`, 'g')],
     ['commonjs-loader-capability', /\brequire\b/g],
     ['module-loader-factory', /\bcreateRequire\b/g],
-    ['builtin-module-loader', new RegExp(`\\b(?:process${javascriptTokenGap}\\.${javascriptTokenGap})?getBuiltinModule\\b`, 'g')],
-    ['node-internal-binding', new RegExp(`\\bprocess${javascriptTokenGap}\\.${javascriptTokenGap}(?:binding|_linkedBinding|dlopen|mainModule)\\b`, 'g')],
-    ['node-module-loader', new RegExp(`\\b(?:Module|module)${javascriptTokenGap}\\.${javascriptTokenGap}`, 'g')],
-    ['runtime-code-generation', new RegExp(`\\b(?:eval|Function)\\b|\\.${javascriptTokenGap}constructor\\b`, 'g')],
-    ['computed-capability-access', new RegExp(`\\b(?:process|module|globalThis)${javascriptTokenGap}\\[`, 'g')],
+    ['builtin-module-loader', new RegExp(`\\b(?:process${javascriptDirectMemberAccess})?getBuiltinModule\\b`, 'g')],
+    ['node-internal-binding', new RegExp(`\\bprocess${javascriptDirectMemberAccess}(?:binding|_linkedBinding|dlopen|mainModule)\\b`, 'g')],
+    ['node-module-loader', new RegExp(`\\b(?:Module|module)${javascriptDirectMemberAccess}`, 'g')],
+    ['runtime-code-generation', new RegExp(`\\b(?:eval|Function)\\b|${javascriptDirectMemberAccess}constructor\\b`, 'g')],
+    ['computed-capability-access', new RegExp(`\\b(?:process|module|globalThis)${javascriptComputedMemberAccess}`, 'g')],
   ];
   for (const [rule, pattern] of checks) {
     for (const match of expanded.matchAll(pattern)) violations.push({ path, rule, match: match[0] });

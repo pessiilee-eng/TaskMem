@@ -57,7 +57,7 @@ test('runtime policy accepts offline runtime code and emits one JSON result', ()
   const fx = fixture({
     'package.json': '{"name":"fixture"}\n',
     'bin/cli.mjs': "import { readFileSync } from 'node:fs';\nreadFileSync('local');\n",
-    'lib/value.mjs': "export const controlCharacters = /[\\u0000-\\u001f\\u007f]/u;\nexport const message = 'c\"ur\"led normally';\nexport const upperMessage = 'CURLed normally';\nexport const rootMarker = '$';\nexport const value = 1;\n",
+    'lib/value.mjs': "export const controlCharacters = /[\\u0000-\\u001f\\u007f]/u;\nexport const message = 'c\"ur\"led normally';\nexport const groupedMessage = (/* before */'cu'/* after */) + (/* before */'rled normally'/* after */);\nexport const upperMessage = 'CURLed normally';\nexport const rootMarker = '$';\nexport const value = 1;\n",
     'adapters/session.sh': '#!/bin/sh\nlabel=c"ur"led\nupper_label=CURLed\nexec /usr/bin/env node "${0%.sh}.mjs"\n',
     'adapters/stop.sh': '#!/bin/sh\nexec /usr/bin/env node "${0%.sh}.mjs"\n',
   });
@@ -180,6 +180,64 @@ for (const [label, source, rule, matchPrefix] of [
     } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
   });
 }
+
+for (const [label, source, rule, matchNeedle] of [
+  ['process optional builtin member', "process?.getBuiltinModule('node:net');\n", 'builtin-module-loader', '?.'],
+  ['process optional binding member with block-comment gaps', "process/* before */?./* after */binding('tcp_wrap');\n", 'node-internal-binding', '?.'],
+  ['process optional linked binding member with line-comment gaps', "process// before\n?.// after\n_linkedBinding('tcp_wrap');\n", 'node-internal-binding', '?.'],
+  ['Module optional loader member with block-comment gaps', "Module/* before */?./* after */_load('node:net');\n", 'node-module-loader', '?.'],
+  ['module optional loader member with line-comment gaps', "module// before\n?.// after\nrequire('node:net');\n", 'node-module-loader', '?.'],
+  ['optional constructor member with line-comment gaps', "value// before\n?.// after\nconstructor;\n", 'runtime-code-generation', '?.'],
+  ['process optional computed member', "process?.[key];\n", 'computed-capability-access', '?.['],
+  ['module optional computed member with block-comment gap before operator', "module/* before */?. [/* key */key];\n", 'computed-capability-access', '?.'],
+  ['globalThis optional computed member with line-comment gaps', "globalThis// before\n?.// after\n[// key\nkey];\n", 'computed-capability-access', '?.'],
+  ['optional computed network global with block-comment gap after operator', "globalThis?./* after */[/* key */'fetch']('https://example.invalid');\n", 'network-global', '?.'],
+]) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === rule && item.match.includes(matchNeedle)), true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
+for (const [label, source] of [
+  ['left-parenthesized single-quoted grouped simple literal', "exec((/* grouped */'cu')/* plus */+/* right */'rl --fail https://example.invalid');\n"],
+  ['left-parenthesized double-quoted grouped simple literal', 'exec((/* grouped */"wg")/* plus */+/* right */"et --quiet https://example.invalid");\n'],
+  ['right-parenthesized single-quoted grouped simple literal', "exec('n'/* plus */+ (/* grouped */'c -vz example.invalid 443'));\n"],
+  ['right-parenthesized double-quoted grouped simple literal', 'exec("s"/* plus */+ (/* grouped */"sh -T git@example.invalid"));\n'],
+  ['both-parenthesized single-quoted grouped simple literals', "exec((/* grouped */'s')/* plus */+/* plus */(/* grouped */'cp file git@example.invalid:/tmp/file'));\n"],
+  ['both-parenthesized double-quoted grouped simple literals', 'exec((/* grouped */"so")/* plus */+/* plus */(/* grouped */"cat TCP:example.invalid:443 STDIO"));\n'],
+  ['nested-parenthesized single-quoted grouped simple literals', "exec((/* outer */(/* grouped */'cu'))/* plus */+/* plus */((/* grouped */'rl --fail https://example.invalid')));\n"],
+  ['nested-parenthesized double-quoted grouped simple literals with line-comment gaps', 'exec((// outer\n(// inner\n"wg"// inner\n)// outer\n)// plus\n+// plus\n((// outer\n"et --quiet https://example.invalid"// outer\n)));\n'],
+]) {
+  test(`runtime policy rejects ${label}`, () => {
+    const fx = fixture({ 'package.json': '{}\n', 'lib/bad.mjs': source });
+    try {
+      const result = run(fx.tarball);
+      assert.notEqual(result.status, 0, result.stdout);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.ok, false);
+      assert.equal(parsed.violations.some(item => item.rule === 'network-command'), true);
+    } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+  });
+}
+
+test('runtime policy does not merge literals across separate block-comment terminators', () => {
+  const fx = fixture({
+    'package.json': '{}\n',
+    'lib/value.mjs': "const prefix = ('cu'/* first */);/* second */ + 'rl --fail https://example.invalid';\n",
+  });
+  try {
+    const result = run(fx.tarball);
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.equal(JSON.parse(result.stdout).ok, true);
+  } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+});
 
 for (const [label, path, source] of [
   ['shell LF line continuation', 'adapters/bad.sh', '#!/bin/sh\ncu\\\nrl --fail https://example.invalid\n'],
