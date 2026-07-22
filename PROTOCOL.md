@@ -6,7 +6,7 @@
 4. Collect project name, goal, agent mode, controller, stage, and next step exactly once during transactional initialization.
 5. Write checkpoints at task start/switch, acceptance, pause, handoff, and session end.
 6. Use compare-before-write. A stale held timestamp records a conflict and never overwrites STATE.
-7. Only the controller writes TaskMem. Subagents, when authorized, return summaries.
+7. Only the controller writes TaskMem. Subagents, when authorized, return summaries. This is governance, not enforced caller identity: the core cannot verify who is writing, so agents must self-enforce it. Checkpoints refuse controller changes unless `--allow-controller-change true` is passed explicitly; ownership transfer belongs in handoff.
 8. Do not copy complete chats; store source-session references.
 9. Do not bulk migrate v2 or four-file projects.
 10. An empty directory or partial `.taskmem` is not initialized and must not be handed off as resumable.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -91,7 +91,8 @@ function test(name, fn) { tests.push({ name, fn }); }
 test('core exposes all stable entrypoints', () => {
   for (const file of ['init', 'validate', 'resume', 'log', 'handoff'].map(bin)) statSync(file);
   for (const file of ['codex', 'claude-code', 'hermes'].map(adapter)) statSync(file);
-  for (const file of ['claude-session-start.sh', 'claude-stop-check.sh'].map(name => join(core, 'adapters', name))) statSync(file);
+  for (const file of ['claude-session-start.sh', 'claude-stop-check.sh', 'codex-session-start.sh', 'codex-stop-check.sh', 'stop-check.sh'].map(name => join(core, 'adapters', name))) statSync(file);
+  for (const file of ['session-start-context', 'hermes-pre-verify'].map(adapter)) statSync(file);
 });
 
 test('transactional init publishes a valid v3 project with required facts', () => {
@@ -564,6 +565,66 @@ test('Hermes pre-LLM adapter default marker directory works in restricted enviro
   const result = run(adapter('hermes-first-turn'), [], { input: payload });
   assert.equal(result.status, 0, result.stderr);
   assert.match(JSON.parse(result.stdout).context, /Run the first verified task/);
+});
+
+test('checkpoints refuse controller changes without an explicit override', () => {
+  const root = tempProject('controller-guard');
+  json(run(bin('init'), initArgs(root)));
+  const held = json(run(bin('resume'), ['--root', root, '--json'])).updated_at;
+  const denied = run(bin('log'), ['--root', root, '--held', held, '--reason', 'probe flip', '--agent', 'claude_code', '--controller', 'hermes', '--json']);
+  assert.notEqual(denied.status, 0);
+  assert.match(denied.stderr, /allow-controller-change/);
+  assert.equal(json(run(bin('resume'), ['--root', root, '--json'])).controller, 'codex');
+  const allowed = json(run(bin('log'), ['--root', root, '--held', held, '--reason', 'explicit transfer', '--agent', 'claude_code', '--controller', 'hermes', '--allow-controller-change', 'true', '--json']));
+  assert.equal(allowed.controller, 'hermes');
+});
+
+test('session-start emitter injects recovery context for projects and an init proposal for bare git repos', () => {
+  const root = tempProject('session-start-project');
+  json(run(bin('init'), initArgs(root)));
+  const withProject = run(adapter('session-start-context'), ['codex'], { input: JSON.stringify({ cwd: root }) });
+  assert.equal(withProject.status, 0, withProject.stderr);
+  const out = JSON.parse(withProject.stdout);
+  assert.equal(out.hookSpecificOutput.hookEventName, 'SessionStart');
+  assert.match(out.hookSpecificOutput.additionalContext, /Run the first verified task/);
+
+  const bare = tempProject('session-start-bare');
+  mkdirSync(join(bare, '.git'));
+  const hint = run(adapter('session-start-context'), ['claude_code'], { input: JSON.stringify({ cwd: bare }) });
+  assert.equal(hint.status, 0, hint.stderr);
+  assert.match(JSON.parse(hint.stdout).hookSpecificOutput.additionalContext, /propose TaskMem initialization/);
+});
+
+test('Hermes pre-LLM adapter proposes initialization once in bare git repositories', () => {
+  const bare = tempProject('hermes-bare');
+  mkdirSync(join(bare, '.git'));
+  const runtime = mkdtempSync(join(tmpdir(), 'taskmem-hermes-runtime-'));
+  tempRoots.push(runtime);
+  const payload = JSON.stringify({ session_id: 'bare-session', cwd: bare });
+  const first = run(adapter('hermes-first-turn'), [], { input: payload, env: { TASKMEM_RUNTIME_DIR: runtime } });
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(JSON.parse(first.stdout).context, /propose TaskMem initialization/);
+  const second = run(adapter('hermes-first-turn'), [], { input: payload, env: { TASKMEM_RUNTIME_DIR: runtime } });
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(second.stdout, '');
+});
+
+test('Hermes pre-verify adapter demands a checkpoint when changed files are newer than STATE', () => {
+  const root = tempProject('hermes-pre-verify');
+  json(run(bin('init'), initArgs(root, { controller: 'hermes' })));
+  const file = join(root, 'changed.txt');
+  writeFileSync(file, 'x');
+  const future = new Date(Date.now() + 60_000);
+  utimesSync(file, future, future);
+  const result = run(adapter('hermes-pre-verify'), [], { input: JSON.stringify({ cwd: root, extra: { attempt: 0, changed_paths: ['changed.txt'] } }) });
+  assert.equal(result.status, 0, result.stderr);
+  const parsed = JSON.parse(result.stdout);
+  assert.equal(parsed.action, 'continue');
+  assert.match(parsed.message, /Checkpoint required/);
+  assert.match(parsed.message, /--held \S+/);
+  const repeat = run(adapter('hermes-pre-verify'), [], { input: JSON.stringify({ cwd: root, extra: { attempt: 1, changed_paths: ['changed.txt'] } }) });
+  assert.equal(repeat.status, 0, repeat.stderr);
+  assert.equal(repeat.stdout, '');
 });
 
 let failed = 0;
