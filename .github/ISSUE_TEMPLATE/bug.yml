@@ -1,0 +1,82 @@
+name: Bug report
+description: Report a reproducible TaskMem behavior that differs from the documented contract.
+title: "[bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Thanks for reporting a bug. Do not paste `.taskmem` project content or secrets.
+        Redact usernames, home paths, provider configuration, tokens, and private project details.
+  - type: input
+    id: taskmem-version
+    attributes:
+      label: TaskMem version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: operating-system
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: node-version
+    attributes:
+      label: Node version
+      description: Output of `node --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: coding-agent
+    attributes:
+      label: Coding agent
+      options:
+        - Codex
+        - Claude Code
+        - Hermes
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: doctor-output
+    attributes:
+      label: Redacted doctor output
+      description: Paste redacted output from `taskmem doctor --json` when available.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: exact-command
+    attributes:
+      label: Exact command
+      description: Include flags, but replace private paths and values with placeholders.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected-result
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual-result
+    attributes:
+      label: Actual result
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction-steps
+    attributes:
+      label: Reproduction steps
+      description: List the smallest repeatable sequence and whether it reproduces in a temporary project.
+    validations:
+      required: true

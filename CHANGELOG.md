@@ -8,6 +8,8 @@
 - Add explicit, manifest-verified install, doctor, and uninstall commands with no npm `postinstall` mutation.
 - Make the complete public test suite checkout-relative and temporary-HOME safe.
 - Bound automatic recovery in a fixed untrusted-data envelope and decline automatic injection for legacy layouts.
+- Add generated packed-artifact checkpoint and controller-transfer proofs with immutable release evidence links.
+- Document supported security boundaries and early-release limitations, and add focused setup and bug report forms.
 
 ## 3.1.0 — 2026-07-11
 

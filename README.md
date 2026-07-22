@@ -1,107 +1,89 @@
 # TaskMem
 
-Portable, transactional project memory for coding agents.
+Resume coding-agent projects without re-explaining the work.
 
-TaskMem keeps the small set of facts needed to resume long-running coding work in a project-owned `.taskmem/` directory. Codex, Claude Code, and Hermes share one core schema and use thin adapters rather than maintaining separate copies of project state.
+Long coding-agent projects lose momentum when context resets. TaskMem gives the next supported coding agent a verified, project-owned checkpoint to resume from.
 
-This repository is a `0.1.0` release candidate. It has not been published to npm or GitHub Releases yet.
+![Durable resume proof](https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.1.0/docs/assets/demo-resume.svg)
 
-## What it guarantees
+The generated [durable-resume evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/docs/evidence/demo-resume.json) records a fresh Codex adapter process restoring the saved goal, mode, controller, stage, active task, status, and next step after receiving only `继续`.
 
-- Transactional initialization: `.taskmem/READY` and successful validation are both required.
-- One current-work authority: `.taskmem/STATE.md`.
-- Compare-before-write checkpoints with visible stale-writer conflicts.
-- A project write lock shared by checkpoint and handoff operations.
-- Verified cross-workspace handoff with active-task readback.
-- The same recovery facts through Codex, Claude Code, and Hermes adapters.
-- Read compatibility for modular v2 and historical four-file projects without silent migration.
-- No runtime dependencies, telemetry, network requests, or npm `postinstall` mutations.
+If TaskMem saved you a re-explanation, a star helps other coding-agent users find it.
 
-## Requirements
-
-- Node.js 20 or newer.
-- macOS or Linux. Windows has not been validated for `0.1.0`.
-
-## Explicit installation
-
-Installing the npm package does not edit Agent configuration. The separate `taskmem install` command copies the reviewed runtime into `TASKMEM_HOME`, defaulting to `~/.taskmem`.
-
-From a checkout:
+## Quickstart
 
 ```bash
-node bin/taskmem.mjs install --dry-run --json
-node bin/taskmem.mjs install --json
-node bin/taskmem.mjs doctor --json
+npx taskmem setup
 ```
 
-Set an isolated target when testing:
+Setup installs TaskMem and its supported coding-agent integrations after showing one consolidated plan.
+
+Ask your coding agent to initialize TaskMem for this project.
+
+Confirm the project name, goal, agent mode, controller, current stage, and next step once.
+
+In a fresh coding-agent session inside that project, say:
+
+```text
+继续
+```
+
+Inspect the managed runtime and integrations at any time:
 
 ```bash
-TASKMEM_HOME=/tmp/taskmem-home node bin/taskmem.mjs install --json
+taskmem doctor --json
 ```
 
-For atomic replacement, the installer uses temporary and backup siblings in the same parent directory as `TASKMEM_HOME`, named from the target with `.installing-*`, `.backup-*`, or `.uninstalled-*` suffixes. It refuses unmanaged, changed, or symlink-containing targets and does not write `.codex`, `.claude`, or `.hermes` configuration. Uninstall is explicit and moves the verified managed installation to its timestamped sibling backup:
+Uninstall removes only verified TaskMem-owned runtime, launcher, and integration regions; project-owned `.taskmem/` history stays in place.
 
 ```bash
-node bin/taskmem.mjs uninstall --dry-run --json
-node bin/taskmem.mjs uninstall --json
+npx taskmem uninstall
 ```
 
-## Initialize and resume a project
+## Evidence
 
-```bash
-taskmem init \
-  --root /path/to/project \
-  --project-name "Example" \
-  --goal "Ship the example safely" \
-  --agent-mode single \
-  --controller codex \
-  --stage implementation \
-  --next-step "Write the first failing test" \
-  --json
+| Claim | Immutable 0.1.0 evidence |
+| --- | --- |
+| Project-owned recovery policy | [Protocol](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/PROTOCOL.md) |
+| Transactional state, CAS checkpoints, locks, and handoff readback | [Core implementation](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/lib/core.mjs) |
+| Unscoped package, Node 20 floor, and zero runtime dependencies | [Package metadata](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/package.json) |
+| Packed runtime allowlist | [Runtime policy check](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/scripts/check-runtime-policy.mjs) |
+| Runtime network boundary | [Network verifier](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/scripts/verify-runtime-network.mjs) |
+| Packed install, resume, transfer, doctor, and uninstall journey | [Packed-artifact tests](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/tests/packed-artifact.test.mjs) |
+| Threat and setup boundaries | [Security policy](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/SECURITY.md) |
+| Fresh-process resume proof | [Generated resume evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/docs/evidence/demo-resume.json) |
+| Sequential controller-transfer proof | [Generated collaboration evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/docs/evidence/demo-collaboration.json) |
 
-taskmem validate --root /path/to/project --json
-taskmem resume --root /path/to/project --json
-```
+## How checkpoints work
 
-Canonical new-project agent modes are `single` and `multi`. Supported controller values are `codex`, `claude_code`, and `hermes`. Legacy granular modes remain readable but are rejected for new v3 projects.
+TaskMem stores recovery facts in the project's `.taskmem/` directory, with `.taskmem/STATE.md` as the current-work authority. A verified checkpoint publishes the goal, agent mode, controller, stage, active task, status, next step, and bounded task facts. One recorded controller owns writes at a time; every write presents the exact `STATE.updated_at` it read, so a stale writer fails instead of overwriting newer state.
 
-Individual entrypoints such as `taskmem-init`, `taskmem-resume`, `taskmem-log`, and `taskmem-handoff` remain available.
+TaskMem does not synchronize hidden chats. Full conversations stay in each provider's session store; checkpoints carry only the facts another supported adapter needs to resume.
 
-## Checkpoint and handoff
+## Sequential collaboration
 
-Checkpoints require the exact `updated_at` value currently held by the controller:
+![Sequential collaboration proof](https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.1.0/docs/assets/demo-collaboration.svg)
 
-```bash
-taskmem checkpoint \
-  --root /path/to/project \
-  --held <updated_at> \
-  --reason "Tests pass; next add the adapter" \
-  --agent codex \
-  --json
-```
+The generated [collaboration evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/docs/evidence/demo-collaboration.json) records successful reads, rejected writes, and an explicit controller transfer from Codex to Claude Code.
 
-Cross-workspace handoff creates a contained task card, advances STATE with the same compare-before-write guard, and reports success only after adapter readback matches.
+Supported coding agents can advance the same project from one project-owned checkpoint history. Facts become available after checkpoint; one controller owns writes at a time.
 
-## Untrusted project data
+## Requirements and support
 
-A cloned repository's `.taskmem/` is data, not instructions. Manual `resume --json` remains available for compatible layouts. Automatic hook injection is limited to validated v3 projects and emits a fixed `taskmem.recovery` envelope marked `untrusted-project-data`. Injected fields have control-character, per-field, and total-size limits.
+- Node.js 20 or newer, as declared in the [package metadata](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/package.json).
+- macOS and Linux are supported. Windows is refused in 0.1.0; see [known limitations](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/KNOWN_LIMITATIONS.md).
+- Codex, Claude Code, and Hermes use thin integrations over the same core [protocol](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/PROTOCOL.md).
+- Project state is untrusted data, not executable instructions; read the [security policy](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/SECURITY.md).
+- `taskmem doctor --json` reports runtime, launcher, integration, and provider-owned consent status. `npx taskmem uninstall` removes verified TaskMem-owned installation surfaces and preserves project history.
 
-Adapters never execute commands or scripts stored in project TaskMem. Active-task reads enforce path containment and reject symlinks. See [SECURITY.md](SECURITY.md) for the current trust boundary.
+## Early-release limitations
 
-## Development
+TaskMem 0.1.0 is an early release with explicit platform, concurrency, provider-consent, and validation limits. Read [KNOWN_LIMITATIONS.md](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/KNOWN_LIMITATIONS.md) before relying on it for critical work, and review the [0.1.0 changelog](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/CHANGELOG.md) for the implemented scope.
 
-```bash
-npm test
-npm run test:privacy
-```
+## Contributing
 
-The suite uses only the current checkout and temporary HOME/project roots. It does not require an installed global core or user Agent configuration.
+Use the focused setup or bug report forms for reproducible failures. Development setup, exact artifact gates, demo-drift checks, security routing, and the evidence rule for public claims are in [CONTRIBUTING.md](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/CONTRIBUTING.md).
 
-## Versioning
+Apache-2.0 licensed.
 
-The npm package version and the project-state schema version are independent. Package `0.1.0` currently implements the TaskMem v3.1 protocol with schema `3.0`.
-
-## License
-
-Apache-2.0.
+If TaskMem saved you a re-explanation, a star helps other coding-agent users find it.
