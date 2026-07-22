@@ -1,0 +1,1007 @@
+{
+  "kind": "taskmem.proof-demo",
+  "version": 1,
+  "demo": "sequential-collaboration",
+  "artifact": {
+    "name": "taskmem-0.1.0.tgz",
+    "sha256": "b312ad8b3e24731c6a19437ca53245bc79967cd6d50441cee09c267966263ea0"
+  },
+  "title": "Sequential collaboration through explicit controller transfer",
+  "commands": [
+    {
+      "step": 6,
+      "actor": "codex",
+      "operation": "activation-plan",
+      "cwd": "<fixture-root>",
+      "arguments": {
+        "kind": "new",
+        "slug": "collaboration-proof",
+        "dry_run": true
+      }
+    },
+    {
+      "step": 7,
+      "actor": "codex",
+      "operation": "activation-apply",
+      "cwd": "<fixture-root>",
+      "arguments": {
+        "kind": "new",
+        "slug": "collaboration-proof",
+        "preview_digest_supplied_verbatim": true
+      }
+    },
+    {
+      "step": 8,
+      "actor": "codex",
+      "operation": "create-collaboration-task",
+      "cwd": "<fixture-root>",
+      "arguments": {
+        "module": "M-demo-collaboration",
+        "task_id": "T-collaboration-proof",
+        "held": "<timestamp>"
+      }
+    },
+    {
+      "step": 9,
+      "actor": "codex",
+      "operation": "codex-checkpoint",
+      "cwd": "<fixture-root>",
+      "arguments": {
+        "stage": "implementation",
+        "next_step": "Transfer controller ownership to Claude Code",
+        "held": "<timestamp>"
+      }
+    },
+    {
+      "step": 10,
+      "actor": "claude_code",
+      "operation": "claude-read-before-transfer",
+      "cwd": "<fixture-root>",
+      "arguments": {
+        "root": "<project-root>"
+      }
+    },
+    {
+      "step": 11,
+      "actor": "claude_code",
+      "operation": "claude-write-before-transfer",
+      "cwd": "<fixture-root>",
+      "arguments": {
+        "stage": "implementation",
+        "next_step": "This rejected step must not persist",
+        "held": "<timestamp>"
+      }
+    },
+    {
+      "step": 12,
+      "actor": "codex",
+      "operation": "stale-controller-transfer",
+      "cwd": "<fixture-root>",
+      "arguments": {
+        "from": "codex",
+        "to": "claude_code",
+        "held": "<stale-timestamp>",
+        "reason": "Prove stale ownership transfer is rejected"
+      }
+    },
+    {
+      "step": 13,
+      "actor": "codex",
+      "operation": "stale-transfer-readback",
+      "cwd": "<fixture-root>",
+      "arguments": {
+        "root": "<project-root>"
+      }
+    },
+    {
+      "step": 14,
+      "actor": "codex",
+      "operation": "explicit-controller-transfer",
+      "cwd": "<fixture-root>",
+      "arguments": {
+        "from": "codex",
+        "to": "claude_code",
+        "held": "<timestamp>",
+        "reason": "Move the sequential demo writer to Claude Code"
+      }
+    },
+    {
+      "step": 15,
+      "actor": "claude_code",
+      "operation": "claude-resume-after-transfer",
+      "cwd": "<fixture-root>",
+      "arguments": {
+        "root": "<project-root>"
+      }
+    },
+    {
+      "step": 16,
+      "actor": "claude_code",
+      "operation": "claude-checkpoint-after-transfer",
+      "cwd": "<fixture-root>",
+      "arguments": {
+        "stage": "verification",
+        "next_step": "Verify the former controller is read-only",
+        "held": "<timestamp>"
+      }
+    },
+    {
+      "step": 17,
+      "actor": "codex",
+      "operation": "codex-read-after-transfer",
+      "cwd": "<fixture-root>",
+      "arguments": {
+        "root": "<project-root>"
+      }
+    },
+    {
+      "step": 18,
+      "actor": "codex",
+      "operation": "codex-write-after-transfer",
+      "cwd": "<fixture-root>",
+      "arguments": {
+        "stage": "verification",
+        "next_step": "This rejected step must not persist",
+        "held": "<timestamp>"
+      }
+    }
+  ],
+  "results": [
+    {
+      "step": 6,
+      "operation": "activation-plan",
+      "exit_code": 0,
+      "parsed": {
+        "kind": "taskmem.activation-plan",
+        "activation_kind": "new"
+      }
+    },
+    {
+      "step": 7,
+      "operation": "activation-apply",
+      "exit_code": 0,
+      "parsed": {
+        "activation_complete": true,
+        "schema": "3.0",
+        "compatibility": "read-write",
+        "adapter": "codex",
+        "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+        "agent_mode": "multi-light",
+        "controller": "codex",
+        "stage": "implementation",
+        "active_task": "",
+        "status": "initialized",
+        "next_step": "Create the collaboration task"
+      }
+    },
+    {
+      "step": 8,
+      "operation": "create-collaboration-task",
+      "exit_code": 0,
+      "parsed": {
+        "handoff_complete": true,
+        "schema": "3.0",
+        "compatibility": "read-write",
+        "adapter": null,
+        "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+        "agent_mode": "multi-light",
+        "controller": "codex",
+        "stage": "implementation",
+        "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+        "status": "in_progress",
+        "next_step": "Transfer controller ownership to Claude Code"
+      }
+    },
+    {
+      "step": 9,
+      "operation": "codex-checkpoint",
+      "exit_code": 0,
+      "parsed": {
+        "schema": "3.0",
+        "compatibility": "read-write",
+        "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+        "agent_mode": "multi-light",
+        "controller": "codex",
+        "stage": "implementation",
+        "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+        "status": "in_progress",
+        "next_step": "Transfer controller ownership to Claude Code"
+      }
+    },
+    {
+      "step": 10,
+      "operation": "claude-read-before-transfer",
+      "exit_code": 0,
+      "parsed": {
+        "schema": "3.0",
+        "compatibility": "read-write",
+        "adapter": "claude_code",
+        "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+        "agent_mode": "multi-light",
+        "controller": "codex",
+        "stage": "implementation",
+        "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+        "status": "in_progress",
+        "next_step": "Transfer controller ownership to Claude Code"
+      }
+    },
+    {
+      "step": 11,
+      "operation": "claude-write-before-transfer",
+      "exit_code": 1,
+      "parsed": {
+        "ok": false,
+        "error": "v3 checkpoint requires --agent equal to current controller: codex"
+      }
+    },
+    {
+      "step": 12,
+      "operation": "stale-controller-transfer",
+      "exit_code": 3,
+      "parsed": {
+        "ok": false,
+        "error": "compare-before-write conflict; controller was not transferred"
+      }
+    },
+    {
+      "step": 13,
+      "operation": "stale-transfer-readback",
+      "exit_code": 0,
+      "parsed": {
+        "schema": "3.0",
+        "compatibility": "read-write",
+        "adapter": "codex",
+        "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+        "agent_mode": "multi-light",
+        "controller": "codex",
+        "stage": "implementation",
+        "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+        "status": "in_progress",
+        "next_step": "Transfer controller ownership to Claude Code"
+      }
+    },
+    {
+      "step": 14,
+      "operation": "explicit-controller-transfer",
+      "exit_code": 0,
+      "parsed": {
+        "schema": "3.0",
+        "compatibility": "read-write",
+        "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+        "agent_mode": "multi-light",
+        "controller": "claude_code",
+        "stage": "implementation",
+        "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+        "status": "in_progress",
+        "next_step": "Transfer controller ownership to Claude Code"
+      }
+    },
+    {
+      "step": 15,
+      "operation": "claude-resume-after-transfer",
+      "exit_code": 0,
+      "parsed": {
+        "schema": "3.0",
+        "compatibility": "read-write",
+        "adapter": "claude_code",
+        "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+        "agent_mode": "multi-light",
+        "controller": "claude_code",
+        "stage": "implementation",
+        "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+        "status": "in_progress",
+        "next_step": "Transfer controller ownership to Claude Code"
+      }
+    },
+    {
+      "step": 16,
+      "operation": "claude-checkpoint-after-transfer",
+      "exit_code": 0,
+      "parsed": {
+        "schema": "3.0",
+        "compatibility": "read-write",
+        "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+        "agent_mode": "multi-light",
+        "controller": "claude_code",
+        "stage": "verification",
+        "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+        "status": "in_progress",
+        "next_step": "Verify the former controller is read-only"
+      }
+    },
+    {
+      "step": 17,
+      "operation": "codex-read-after-transfer",
+      "exit_code": 0,
+      "parsed": {
+        "schema": "3.0",
+        "compatibility": "read-write",
+        "adapter": "codex",
+        "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+        "agent_mode": "multi-light",
+        "controller": "claude_code",
+        "stage": "verification",
+        "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+        "status": "in_progress",
+        "next_step": "Verify the former controller is read-only"
+      }
+    },
+    {
+      "step": 18,
+      "operation": "codex-write-after-transfer",
+      "exit_code": 1,
+      "parsed": {
+        "ok": false,
+        "error": "v3 checkpoint requires --agent equal to current controller: claude_code"
+      }
+    }
+  ],
+  "sequence": [
+    {
+      "actor": "codex",
+      "operation": "checkpoint",
+      "outcome": "accepted"
+    },
+    {
+      "actor": "claude_code",
+      "operation": "resume",
+      "outcome": "read-only"
+    },
+    {
+      "actor": "claude_code",
+      "operation": "checkpoint",
+      "outcome": "rejected"
+    },
+    {
+      "actor": "codex",
+      "operation": "transfer-controller",
+      "outcome": "accepted"
+    },
+    {
+      "actor": "claude_code",
+      "operation": "resume",
+      "outcome": "writer"
+    },
+    {
+      "actor": "claude_code",
+      "operation": "checkpoint",
+      "outcome": "accepted"
+    },
+    {
+      "actor": "codex",
+      "operation": "resume",
+      "outcome": "read-only"
+    },
+    {
+      "actor": "codex",
+      "operation": "checkpoint",
+      "outcome": "rejected"
+    }
+  ],
+  "initial_checkpoint": {
+    "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+    "agent_mode": "multi-light",
+    "controller": "codex",
+    "stage": "implementation",
+    "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+    "status": "in_progress",
+    "next_step": "Transfer controller ownership to Claude Code"
+  },
+  "final_checkpoint": {
+    "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+    "agent_mode": "multi-light",
+    "controller": "claude_code",
+    "stage": "verification",
+    "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+    "status": "in_progress",
+    "next_step": "Verify the former controller is read-only"
+  },
+  "rejections": {
+    "claude_before_transfer": {
+      "exit_code": 1,
+      "result": {
+        "ok": false,
+        "error": "v3 checkpoint requires --agent equal to current controller: codex"
+      },
+      "error": "v3 checkpoint requires --agent equal to current controller: codex",
+      "state_unchanged": true,
+      "tree_snapshot": {
+        "before": [
+          {
+            "path": ".",
+            "type": "directory",
+            "sha256": "3c6aa1a6dbb8849ed2246722353d8e772dd2fe836a63ce5dc4a14f7b730d323e"
+          },
+          {
+            "path": "PROTOCOL.md",
+            "type": "file",
+            "sha256": "f78a0fb56fb070dec39508f35fea473358f67e961d68a7f9fcd852833863b48e"
+          },
+          {
+            "path": "READY",
+            "type": "file",
+            "sha256": "a95279f7f501b28354e4bf08804c8ccce78da0dfd357b1fbd54e1049d0404c5d"
+          },
+          {
+            "path": "ROADMAP.md",
+            "type": "file",
+            "sha256": "a498cfe3f9cd126b96b16a6aaa2776668862067f3512aeb34ff58a9e1fcd3ba1"
+          },
+          {
+            "path": "STATE.md",
+            "type": "file",
+            "sha256": "c009fe8635c1e89bd80d0b242018ff1a6c17774405dd491f15484133de9a86e3"
+          },
+          {
+            "path": "archive",
+            "type": "directory",
+            "sha256": "39e288a156e1a69ce6dd8ba15ef3b8ab6e993f38c67e4568fe1ed85dfac7a760"
+          },
+          {
+            "path": "archive/INDEX.md",
+            "type": "file",
+            "sha256": "ce62df5deb5a014a2dd1905dac083c851b59891a75d2119769dcf77bb9b4f13f"
+          },
+          {
+            "path": "modules",
+            "type": "directory",
+            "sha256": "6b539cf1a2f408586687f1f12e1a9286f756af8f9d7284d680062e89b39d8bab"
+          },
+          {
+            "path": "modules/M-demo-collaboration",
+            "type": "directory",
+            "sha256": "c44ee610bfc1490408d33fcaca435490bbb7ee4f7a4b9f2aa3bc60d2eb29c8b1"
+          },
+          {
+            "path": "modules/M-demo-collaboration/_module.md",
+            "type": "file",
+            "sha256": "99cd2002c804fe6ebda909e016e47c0dca3d039785dc04d9eae59e04a5939491"
+          },
+          {
+            "path": "modules/M-demo-collaboration/tasks",
+            "type": "directory",
+            "sha256": "eed2bd01fc28b549296c15ab14fcde2a71086099c4d6b2a19a5c3577417f3115"
+          },
+          {
+            "path": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+            "type": "file",
+            "sha256": "9935eb1098beba109b34a5e6f92140b0e5ad732caa5f1ad814ed5661d0adfa5a"
+          }
+        ],
+        "after": [
+          {
+            "path": ".",
+            "type": "directory",
+            "sha256": "3c6aa1a6dbb8849ed2246722353d8e772dd2fe836a63ce5dc4a14f7b730d323e"
+          },
+          {
+            "path": "PROTOCOL.md",
+            "type": "file",
+            "sha256": "f78a0fb56fb070dec39508f35fea473358f67e961d68a7f9fcd852833863b48e"
+          },
+          {
+            "path": "READY",
+            "type": "file",
+            "sha256": "a95279f7f501b28354e4bf08804c8ccce78da0dfd357b1fbd54e1049d0404c5d"
+          },
+          {
+            "path": "ROADMAP.md",
+            "type": "file",
+            "sha256": "a498cfe3f9cd126b96b16a6aaa2776668862067f3512aeb34ff58a9e1fcd3ba1"
+          },
+          {
+            "path": "STATE.md",
+            "type": "file",
+            "sha256": "c009fe8635c1e89bd80d0b242018ff1a6c17774405dd491f15484133de9a86e3"
+          },
+          {
+            "path": "archive",
+            "type": "directory",
+            "sha256": "39e288a156e1a69ce6dd8ba15ef3b8ab6e993f38c67e4568fe1ed85dfac7a760"
+          },
+          {
+            "path": "archive/INDEX.md",
+            "type": "file",
+            "sha256": "ce62df5deb5a014a2dd1905dac083c851b59891a75d2119769dcf77bb9b4f13f"
+          },
+          {
+            "path": "modules",
+            "type": "directory",
+            "sha256": "6b539cf1a2f408586687f1f12e1a9286f756af8f9d7284d680062e89b39d8bab"
+          },
+          {
+            "path": "modules/M-demo-collaboration",
+            "type": "directory",
+            "sha256": "c44ee610bfc1490408d33fcaca435490bbb7ee4f7a4b9f2aa3bc60d2eb29c8b1"
+          },
+          {
+            "path": "modules/M-demo-collaboration/_module.md",
+            "type": "file",
+            "sha256": "99cd2002c804fe6ebda909e016e47c0dca3d039785dc04d9eae59e04a5939491"
+          },
+          {
+            "path": "modules/M-demo-collaboration/tasks",
+            "type": "directory",
+            "sha256": "eed2bd01fc28b549296c15ab14fcde2a71086099c4d6b2a19a5c3577417f3115"
+          },
+          {
+            "path": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+            "type": "file",
+            "sha256": "9935eb1098beba109b34a5e6f92140b0e5ad732caa5f1ad814ed5661d0adfa5a"
+          }
+        ],
+        "unchanged": true
+      }
+    },
+    "codex_after_transfer": {
+      "exit_code": 1,
+      "result": {
+        "ok": false,
+        "error": "v3 checkpoint requires --agent equal to current controller: claude_code"
+      },
+      "error": "v3 checkpoint requires --agent equal to current controller: claude_code",
+      "state_unchanged": true,
+      "tree_snapshot": {
+        "before": [
+          {
+            "path": ".",
+            "type": "directory",
+            "sha256": "ce6f2640f243d6da58ec5ea8db3d8353dab51f2805e998283353d07d816a70bf"
+          },
+          {
+            "path": "PROTOCOL.md",
+            "type": "file",
+            "sha256": "f78a0fb56fb070dec39508f35fea473358f67e961d68a7f9fcd852833863b48e"
+          },
+          {
+            "path": "READY",
+            "type": "file",
+            "sha256": "a95279f7f501b28354e4bf08804c8ccce78da0dfd357b1fbd54e1049d0404c5d"
+          },
+          {
+            "path": "ROADMAP.md",
+            "type": "file",
+            "sha256": "a498cfe3f9cd126b96b16a6aaa2776668862067f3512aeb34ff58a9e1fcd3ba1"
+          },
+          {
+            "path": "STATE.md",
+            "type": "file",
+            "sha256": "e53436cc6e27d68b8298eb6083b4c313de6e31a757bf69031fe8dfbd7df6c8ff"
+          },
+          {
+            "path": "archive",
+            "type": "directory",
+            "sha256": "39e288a156e1a69ce6dd8ba15ef3b8ab6e993f38c67e4568fe1ed85dfac7a760"
+          },
+          {
+            "path": "archive/INDEX.md",
+            "type": "file",
+            "sha256": "ce62df5deb5a014a2dd1905dac083c851b59891a75d2119769dcf77bb9b4f13f"
+          },
+          {
+            "path": "conflicts.log",
+            "type": "file",
+            "sha256": "d586a602c081c69d179c02b16e1c24ccf4cdd77a692b7692fe39d85b6589487a"
+          },
+          {
+            "path": "modules",
+            "type": "directory",
+            "sha256": "6b539cf1a2f408586687f1f12e1a9286f756af8f9d7284d680062e89b39d8bab"
+          },
+          {
+            "path": "modules/M-demo-collaboration",
+            "type": "directory",
+            "sha256": "c44ee610bfc1490408d33fcaca435490bbb7ee4f7a4b9f2aa3bc60d2eb29c8b1"
+          },
+          {
+            "path": "modules/M-demo-collaboration/_module.md",
+            "type": "file",
+            "sha256": "99cd2002c804fe6ebda909e016e47c0dca3d039785dc04d9eae59e04a5939491"
+          },
+          {
+            "path": "modules/M-demo-collaboration/tasks",
+            "type": "directory",
+            "sha256": "eed2bd01fc28b549296c15ab14fcde2a71086099c4d6b2a19a5c3577417f3115"
+          },
+          {
+            "path": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+            "type": "file",
+            "sha256": "9935eb1098beba109b34a5e6f92140b0e5ad732caa5f1ad814ed5661d0adfa5a"
+          }
+        ],
+        "after": [
+          {
+            "path": ".",
+            "type": "directory",
+            "sha256": "ce6f2640f243d6da58ec5ea8db3d8353dab51f2805e998283353d07d816a70bf"
+          },
+          {
+            "path": "PROTOCOL.md",
+            "type": "file",
+            "sha256": "f78a0fb56fb070dec39508f35fea473358f67e961d68a7f9fcd852833863b48e"
+          },
+          {
+            "path": "READY",
+            "type": "file",
+            "sha256": "a95279f7f501b28354e4bf08804c8ccce78da0dfd357b1fbd54e1049d0404c5d"
+          },
+          {
+            "path": "ROADMAP.md",
+            "type": "file",
+            "sha256": "a498cfe3f9cd126b96b16a6aaa2776668862067f3512aeb34ff58a9e1fcd3ba1"
+          },
+          {
+            "path": "STATE.md",
+            "type": "file",
+            "sha256": "e53436cc6e27d68b8298eb6083b4c313de6e31a757bf69031fe8dfbd7df6c8ff"
+          },
+          {
+            "path": "archive",
+            "type": "directory",
+            "sha256": "39e288a156e1a69ce6dd8ba15ef3b8ab6e993f38c67e4568fe1ed85dfac7a760"
+          },
+          {
+            "path": "archive/INDEX.md",
+            "type": "file",
+            "sha256": "ce62df5deb5a014a2dd1905dac083c851b59891a75d2119769dcf77bb9b4f13f"
+          },
+          {
+            "path": "conflicts.log",
+            "type": "file",
+            "sha256": "d586a602c081c69d179c02b16e1c24ccf4cdd77a692b7692fe39d85b6589487a"
+          },
+          {
+            "path": "modules",
+            "type": "directory",
+            "sha256": "6b539cf1a2f408586687f1f12e1a9286f756af8f9d7284d680062e89b39d8bab"
+          },
+          {
+            "path": "modules/M-demo-collaboration",
+            "type": "directory",
+            "sha256": "c44ee610bfc1490408d33fcaca435490bbb7ee4f7a4b9f2aa3bc60d2eb29c8b1"
+          },
+          {
+            "path": "modules/M-demo-collaboration/_module.md",
+            "type": "file",
+            "sha256": "99cd2002c804fe6ebda909e016e47c0dca3d039785dc04d9eae59e04a5939491"
+          },
+          {
+            "path": "modules/M-demo-collaboration/tasks",
+            "type": "directory",
+            "sha256": "eed2bd01fc28b549296c15ab14fcde2a71086099c4d6b2a19a5c3577417f3115"
+          },
+          {
+            "path": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+            "type": "file",
+            "sha256": "9935eb1098beba109b34a5e6f92140b0e5ad732caa5f1ad814ed5661d0adfa5a"
+          }
+        ],
+        "unchanged": true
+      }
+    }
+  },
+  "stale_transfer": {
+    "exit_code": 3,
+    "result": {
+      "ok": false,
+      "error": "compare-before-write conflict; controller was not transferred"
+    },
+    "controller_before": "codex",
+    "controller_after": "codex",
+    "state_unchanged": true,
+    "audit_mutations": [
+      "conflicts.log"
+    ],
+    "tree_snapshot": {
+      "before": [
+        {
+          "path": ".",
+          "type": "directory",
+          "sha256": "3c6aa1a6dbb8849ed2246722353d8e772dd2fe836a63ce5dc4a14f7b730d323e"
+        },
+        {
+          "path": "PROTOCOL.md",
+          "type": "file",
+          "sha256": "f78a0fb56fb070dec39508f35fea473358f67e961d68a7f9fcd852833863b48e"
+        },
+        {
+          "path": "READY",
+          "type": "file",
+          "sha256": "a95279f7f501b28354e4bf08804c8ccce78da0dfd357b1fbd54e1049d0404c5d"
+        },
+        {
+          "path": "ROADMAP.md",
+          "type": "file",
+          "sha256": "a498cfe3f9cd126b96b16a6aaa2776668862067f3512aeb34ff58a9e1fcd3ba1"
+        },
+        {
+          "path": "STATE.md",
+          "type": "file",
+          "sha256": "c009fe8635c1e89bd80d0b242018ff1a6c17774405dd491f15484133de9a86e3"
+        },
+        {
+          "path": "archive",
+          "type": "directory",
+          "sha256": "39e288a156e1a69ce6dd8ba15ef3b8ab6e993f38c67e4568fe1ed85dfac7a760"
+        },
+        {
+          "path": "archive/INDEX.md",
+          "type": "file",
+          "sha256": "ce62df5deb5a014a2dd1905dac083c851b59891a75d2119769dcf77bb9b4f13f"
+        },
+        {
+          "path": "modules",
+          "type": "directory",
+          "sha256": "6b539cf1a2f408586687f1f12e1a9286f756af8f9d7284d680062e89b39d8bab"
+        },
+        {
+          "path": "modules/M-demo-collaboration",
+          "type": "directory",
+          "sha256": "c44ee610bfc1490408d33fcaca435490bbb7ee4f7a4b9f2aa3bc60d2eb29c8b1"
+        },
+        {
+          "path": "modules/M-demo-collaboration/_module.md",
+          "type": "file",
+          "sha256": "99cd2002c804fe6ebda909e016e47c0dca3d039785dc04d9eae59e04a5939491"
+        },
+        {
+          "path": "modules/M-demo-collaboration/tasks",
+          "type": "directory",
+          "sha256": "eed2bd01fc28b549296c15ab14fcde2a71086099c4d6b2a19a5c3577417f3115"
+        },
+        {
+          "path": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+          "type": "file",
+          "sha256": "9935eb1098beba109b34a5e6f92140b0e5ad732caa5f1ad814ed5661d0adfa5a"
+        }
+      ],
+      "after": [
+        {
+          "path": ".",
+          "type": "directory",
+          "sha256": "4048d41baf8d126494c84f6060c33ba0e2e4f99b3b0bae32e281a0b580b2dbf0"
+        },
+        {
+          "path": "PROTOCOL.md",
+          "type": "file",
+          "sha256": "f78a0fb56fb070dec39508f35fea473358f67e961d68a7f9fcd852833863b48e"
+        },
+        {
+          "path": "READY",
+          "type": "file",
+          "sha256": "a95279f7f501b28354e4bf08804c8ccce78da0dfd357b1fbd54e1049d0404c5d"
+        },
+        {
+          "path": "ROADMAP.md",
+          "type": "file",
+          "sha256": "a498cfe3f9cd126b96b16a6aaa2776668862067f3512aeb34ff58a9e1fcd3ba1"
+        },
+        {
+          "path": "STATE.md",
+          "type": "file",
+          "sha256": "c009fe8635c1e89bd80d0b242018ff1a6c17774405dd491f15484133de9a86e3"
+        },
+        {
+          "path": "archive",
+          "type": "directory",
+          "sha256": "39e288a156e1a69ce6dd8ba15ef3b8ab6e993f38c67e4568fe1ed85dfac7a760"
+        },
+        {
+          "path": "archive/INDEX.md",
+          "type": "file",
+          "sha256": "ce62df5deb5a014a2dd1905dac083c851b59891a75d2119769dcf77bb9b4f13f"
+        },
+        {
+          "path": "conflicts.log",
+          "type": "file",
+          "sha256": "d586a602c081c69d179c02b16e1c24ccf4cdd77a692b7692fe39d85b6589487a"
+        },
+        {
+          "path": "modules",
+          "type": "directory",
+          "sha256": "6b539cf1a2f408586687f1f12e1a9286f756af8f9d7284d680062e89b39d8bab"
+        },
+        {
+          "path": "modules/M-demo-collaboration",
+          "type": "directory",
+          "sha256": "c44ee610bfc1490408d33fcaca435490bbb7ee4f7a4b9f2aa3bc60d2eb29c8b1"
+        },
+        {
+          "path": "modules/M-demo-collaboration/_module.md",
+          "type": "file",
+          "sha256": "99cd2002c804fe6ebda909e016e47c0dca3d039785dc04d9eae59e04a5939491"
+        },
+        {
+          "path": "modules/M-demo-collaboration/tasks",
+          "type": "directory",
+          "sha256": "eed2bd01fc28b549296c15ab14fcde2a71086099c4d6b2a19a5c3577417f3115"
+        },
+        {
+          "path": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+          "type": "file",
+          "sha256": "9935eb1098beba109b34a5e6f92140b0e5ad732caa5f1ad814ed5661d0adfa5a"
+        }
+      ]
+    }
+  },
+  "assertions": [
+    {
+      "name": "Claude Code sees the identical Codex checkpoint facts",
+      "passed": true,
+      "actual": {
+        "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+        "agent_mode": "multi-light",
+        "controller": "codex",
+        "stage": "implementation",
+        "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+        "status": "in_progress",
+        "next_step": "Transfer controller ownership to Claude Code"
+      },
+      "expected": {
+        "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+        "agent_mode": "multi-light",
+        "controller": "codex",
+        "stage": "implementation",
+        "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+        "status": "in_progress",
+        "next_step": "Transfer controller ownership to Claude Code"
+      }
+    },
+    {
+      "name": "Claude Code write rejects before transfer",
+      "passed": true,
+      "actual": 1,
+      "expected": 1
+    },
+    {
+      "name": "Claude Code rejection is exact",
+      "passed": true,
+      "actual": {
+        "ok": false,
+        "error": "v3 checkpoint requires --agent equal to current controller: codex"
+      },
+      "expected": {
+        "ok": false,
+        "error": "v3 checkpoint requires --agent equal to current controller: codex"
+      }
+    },
+    {
+      "name": "rejected Claude Code write leaves state unchanged",
+      "passed": true,
+      "actual": true,
+      "expected": true
+    },
+    {
+      "name": "rejected Claude Code write leaves the complete TaskMem tree unchanged",
+      "passed": true,
+      "actual": true,
+      "expected": true
+    },
+    {
+      "name": "stale transfer rejects with conflict status",
+      "passed": true,
+      "actual": 3,
+      "expected": 3
+    },
+    {
+      "name": "stale transfer conflict result is exact",
+      "passed": true,
+      "actual": {
+        "ok": false,
+        "error": "compare-before-write conflict; controller was not transferred"
+      },
+      "expected": {
+        "ok": false,
+        "error": "compare-before-write conflict; controller was not transferred"
+      }
+    },
+    {
+      "name": "stale transfer leaves STATE unchanged",
+      "passed": true,
+      "actual": true,
+      "expected": true
+    },
+    {
+      "name": "stale transfer leaves controller ownership unchanged",
+      "passed": true,
+      "actual": "codex",
+      "expected": "codex"
+    },
+    {
+      "name": "stale transfer records only the honest conflict audit mutation",
+      "passed": true,
+      "actual": [
+        "conflicts.log"
+      ],
+      "expected": [
+        "conflicts.log"
+      ]
+    },
+    {
+      "name": "transfer source argument matches the published Codex identity",
+      "passed": true,
+      "actual": "codex",
+      "expected": "codex"
+    },
+    {
+      "name": "explicit transfer moves controller ownership",
+      "passed": true,
+      "actual": "claude_code",
+      "expected": "claude_code"
+    },
+    {
+      "name": "Claude Code advances and checkpoints after transfer",
+      "passed": true,
+      "actual": {
+        "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+        "agent_mode": "multi-light",
+        "controller": "claude_code",
+        "stage": "verification",
+        "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+        "status": "in_progress",
+        "next_step": "Verify the former controller is read-only"
+      },
+      "expected": {
+        "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+        "agent_mode": "multi-light",
+        "controller": "claude_code",
+        "stage": "verification",
+        "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+        "status": "in_progress",
+        "next_step": "Verify the former controller is read-only"
+      }
+    },
+    {
+      "name": "Codex remains able to read after transfer",
+      "passed": true,
+      "actual": {
+        "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+        "agent_mode": "multi-light",
+        "controller": "claude_code",
+        "stage": "verification",
+        "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+        "status": "in_progress",
+        "next_step": "Verify the former controller is read-only"
+      },
+      "expected": {
+        "project_goal": "Prove supported adapters can collaborate through explicit ownership",
+        "agent_mode": "multi-light",
+        "controller": "claude_code",
+        "stage": "verification",
+        "active_task": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
+        "status": "in_progress",
+        "next_step": "Verify the former controller is read-only"
+      }
+    },
+    {
+      "name": "Codex write rejects after transfer",
+      "passed": true,
+      "actual": 1,
+      "expected": 1
+    },
+    {
+      "name": "Codex rejection is exact",
+      "passed": true,
+      "actual": {
+        "ok": false,
+        "error": "v3 checkpoint requires --agent equal to current controller: claude_code"
+      },
+      "expected": {
+        "ok": false,
+        "error": "v3 checkpoint requires --agent equal to current controller: claude_code"
+      }
+    },
+    {
+      "name": "rejected Codex write leaves state unchanged",
+      "passed": true,
+      "actual": true,
+      "expected": true
+    },
+    {
+      "name": "rejected Codex write leaves the complete TaskMem tree unchanged",
+      "passed": true,
+      "actual": true,
+      "expected": true
+    }
+  ]
+}
