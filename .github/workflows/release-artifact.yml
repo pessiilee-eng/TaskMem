@@ -1,0 +1,147 @@
+name: Release artifact evidence
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build_once:
+    name: Build one canonical release artifact
+    runs-on: ubuntu-latest
+    outputs:
+      tarball: ${{ steps.artifact.outputs.tarball }}
+      checksum: ${{ steps.artifact.outputs.checksum }}
+      manifest: ${{ steps.artifact.outputs.manifest }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.15.0
+      - run: npm install -g npm@11.12.1
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - id: artifact
+        name: Build the only release tarball
+        run: node scripts/build-release-artifact.mjs --github-output "$GITHUB_OUTPUT"
+      - run: node scripts/check-runtime-policy.mjs "${{ steps.artifact.outputs.tarball }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: taskmem-release-${{ github.sha }}
+          path: |
+            ${{ steps.artifact.outputs.tarball }}
+            ${{ steps.artifact.outputs.checksum }}
+            ${{ steps.artifact.outputs.manifest }}
+          if-no-files-found: error
+          retention-days: 7
+
+  supported_matrix:
+    name: Exact artifact / ${{ matrix.os }} / Node ${{ matrix.node }}
+    needs: build_once
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: taskmem-release-${{ github.sha }}
+          path: downloads/release
+      - name: Verify checksum before platform-specific execution
+        run: node scripts/verify-checksum.mjs downloads/release/taskmem-0.1.0.sha256
+      - name: Install strace for the required Linux Node 24 syscall cell
+        if: runner.os == 'Linux' && matrix.node == 24
+        run: sudo apt-get update && sudo apt-get install -y strace
+      - name: Trace the downloaded artifact on Linux Node 24
+        if: runner.os == 'Linux' && matrix.node == 24
+        run: node scripts/verify-runtime-network.mjs downloads/release/taskmem-0.1.0.tgz > taskmem.runtime-network.json
+      - name: Verify and record the exact downloaded artifact
+        env:
+          CELL_OS: ${{ runner.os }}
+          CELL_NODE: ${{ matrix.node }}
+        shell: bash
+        run: |
+          syscall=()
+          if [[ "$CELL_OS" == "Linux" && "$CELL_NODE" == "24" ]]; then syscall=(--syscall-result taskmem.runtime-network.json); fi
+          node scripts/write-ci-cell-evidence.mjs \
+            --commit "${{ github.sha }}" \
+            --manifest downloads/release/taskmem-0.1.0.manifest.json \
+            --tarball downloads/release/taskmem-0.1.0.tgz \
+            --checksum downloads/release/taskmem-0.1.0.sha256 \
+            --os "$CELL_OS" --node "$CELL_NODE" --expectation supported \
+            --output taskmem.ci-cell.json "${syscall[@]}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: taskmem-cell-${{ matrix.os }}-${{ matrix.node }}
+          path: taskmem.ci-cell.json
+          if-no-files-found: error
+          retention-days: 7
+
+  windows_refusal:
+    name: Exact artifact / Windows / Node 20 refusal
+    needs: build_once
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: taskmem-release-${{ github.sha }}
+          path: downloads/release
+      - name: Verify inert install and explicit non-mutating refusal
+        shell: pwsh
+        run: >-
+          node scripts/write-ci-cell-evidence.mjs
+          --commit "${{ github.sha }}"
+          --manifest downloads/release/taskmem-0.1.0.manifest.json
+          --tarball downloads/release/taskmem-0.1.0.tgz
+          --checksum downloads/release/taskmem-0.1.0.sha256
+          --os Windows --node 20 --expectation unsupported
+          --output taskmem.ci-cell.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: taskmem-cell-windows-latest-20
+          path: taskmem.ci-cell.json
+          if-no-files-found: error
+          retention-days: 7
+
+  aggregate_evidence:
+    name: Aggregate all seven bound cells
+    needs: [build_once, supported_matrix, windows_refusal]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: taskmem-release-${{ github.sha }}
+          path: downloads/release
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: taskmem-cell-*
+          path: downloads/cells
+      - run: >-
+          node scripts/aggregate-ci-evidence.mjs
+          --commit "${{ github.sha }}"
+          --manifest downloads/release/taskmem-0.1.0.manifest.json
+          --cells downloads/cells
+          --output taskmem-0.1.0.ci-evidence.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: taskmem-ci-evidence-${{ github.sha }}
+          path: taskmem-0.1.0.ci-evidence.json
+          if-no-files-found: error
+          retention-days: 7

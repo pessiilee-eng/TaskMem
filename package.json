@@ -31,8 +31,10 @@
     "SECURITY.md"
   ],
   "scripts": {
-    "test": "node tests/run.mjs && node --test tests/*.test.mjs",
-    "test:privacy": "node --test tests/release.test.mjs"
+    "test": "node tests/run.mjs && node --test tests/*.test.mjs tests/integrations/*.test.mjs",
+    "test:privacy": "node --test tests/release.test.mjs",
+    "test:artifact": "node scripts/build-release-artifact.mjs && node scripts/check-runtime-policy.mjs dist/taskmem-0.1.0.tgz && node scripts/verify-packed-artifact.mjs dist/taskmem-0.1.0.tgz",
+    "test:demos": "node scripts/generate-demos.mjs --tarball dist/taskmem-0.1.0.tgz --check"
   },
   "repository": {
     "type": "git",

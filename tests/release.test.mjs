@@ -23,6 +23,8 @@ const candidate = dirname(dirname(fileURLToPath(import.meta.url)));
 const packageJson = JSON.parse(readFileSync(join(candidate, 'package.json'), 'utf8'));
 const packageLock = JSON.parse(readFileSync(join(candidate, 'package-lock.json'), 'utf8'));
 const cli = join(candidate, 'bin', 'taskmem.mjs');
+const workflow = name => readFileSync(join(candidate, '.github', 'workflows', name), 'utf8');
+const runbook = name => readFileSync(join(candidate, 'docs', 'release', name), 'utf8');
 
 function run(args, env = {}) {
   return spawnSync(process.execPath, [cli, ...args], {
@@ -46,7 +48,10 @@ test('package metadata is public, Apache-2.0, explicit, and inert on npm install
   assert.equal(packageJson.packageManager, 'npm@11.12.1');
   assert.notEqual(packageJson.private, true);
   assert.equal(packageJson.bin.taskmem, './bin/taskmem.mjs');
-  assert.equal(packageJson.scripts.test, 'node tests/run.mjs && node --test tests/*.test.mjs');
+  assert.equal(
+    packageJson.scripts.test,
+    'node tests/run.mjs && node --test tests/*.test.mjs tests/integrations/*.test.mjs',
+  );
   for (const dependencyField of ['dependencies', 'peerDependencies', 'optionalDependencies', 'bundledDependencies', 'bundleDependencies']) {
     assert.equal(packageJson[dependencyField], undefined, `${dependencyField} must be absent`);
   }
@@ -415,4 +420,164 @@ test('doctor rejects unsupported special entries in a managed installation', () 
   } finally {
     rmSync(fakeHome, { recursive: true, force: true });
   }
+});
+
+test('package exposes stable artifact and demo verification scripts without raising the runtime floor', () => {
+  assert.deepEqual(packageJson.engines, { node: '>=20' });
+  assert.equal(
+    packageJson.scripts.test,
+    'node tests/run.mjs && node --test tests/*.test.mjs tests/integrations/*.test.mjs',
+  );
+  assert.equal(
+    packageJson.scripts['test:artifact'],
+    'node scripts/build-release-artifact.mjs && node scripts/check-runtime-policy.mjs dist/taskmem-0.1.0.tgz && node scripts/verify-packed-artifact.mjs dist/taskmem-0.1.0.tgz',
+  );
+  assert.equal(
+    packageJson.scripts['test:demos'],
+    'node scripts/generate-demos.mjs --tarball dist/taskmem-0.1.0.tgz --check',
+  );
+});
+
+test('fast CI uses minimum permissions, the exact source matrix, and an isolated Windows refusal job', () => {
+  const source = workflow('ci.yml');
+  assert.match(source, /permissions:\s*\n\s*contents: read/);
+  assert.match(source, /actions\/checkout@v7/);
+  assert.match(source, /actions\/setup-node@v7/);
+  assert.doesNotMatch(source, /cache:/);
+  assert.match(source, /os:\s*\[ubuntu-latest, macos-latest\]/);
+  assert.match(source, /node:\s*\[20, 22, 24\]/);
+  assert.match(source, /npm ci --ignore-scripts/);
+  assert.match(source, /npm test/);
+  assert.match(source, /windows-latest/);
+  assert.match(source, /setup.*--dry-run.*--json/i);
+  assert.match(source, /non-mutating|must not mutate/i);
+});
+
+test('release workflow builds once and fans out the exact artifact into seven aggregated cells', () => {
+  const source = workflow('release-artifact.yml');
+  assert.match(source, /workflow_dispatch:/);
+  assert.doesNotMatch(source, /^\s*push:/m);
+  assert.match(source, /permissions:\s*\n\s*contents: read/);
+  assert.match(source, /actions\/checkout@v7/);
+  assert.match(source, /actions\/setup-node@v7/);
+  assert.match(source, /actions\/upload-artifact@v7/);
+  assert.match(source, /actions\/download-artifact@v8/);
+  assert.doesNotMatch(source, /cache:/);
+  assert.doesNotMatch(source, /archive:\s*false/);
+  assert.doesNotMatch(source, /NODE_AUTH_TOKEN|NPM_TOKEN|npm publish/);
+  assert.equal((source.match(/npm pack/g) || []).length, 0, 'workflow must use the one pack inside build-release-artifact');
+  assert.equal((source.match(/build-release-artifact\.mjs/g) || []).length, 1);
+  assert.match(source, /os:\s*\[ubuntu-latest, macos-latest\]/);
+  assert.match(source, /node:\s*\[20, 22, 24\]/);
+  assert.match(source, /taskmem-release-\$\{\{ github\.sha \}\}/);
+  assert.match(source, /taskmem-cell-/);
+  assert.match(source, /aggregate_evidence:/);
+  assert.doesNotMatch(source, /merge-multiple:\s*true/);
+  assert.match(source, /strace/);
+  assert.match(source, /verify-checksum\.mjs/);
+  assert.match(source, /verify-runtime-network\.mjs/);
+  assert.doesNotMatch(source, /continue-on-error/);
+  assert.ok(
+    source.indexOf('verify-checksum.mjs') < source.indexOf('verify-runtime-network.mjs'),
+    'the downloaded checksum must be verified before the Linux Node 24 syscall verifier',
+  );
+  assert.match(source, /windows-latest/);
+});
+
+test('later publishing is manual protected OIDC staging only', () => {
+  const source = workflow('publish-staged.yml');
+  assert.match(source, /workflow_dispatch:/);
+  assert.doesNotMatch(source, /^\s*(push|pull_request):/m);
+  assert.match(source, /permissions:\s*\n\s*contents: read\s*\n\s*id-token: write/);
+  assert.match(source, /environment:\s*npm-stage/);
+  assert.match(source, /runs-on:\s*ubuntu-latest/);
+  assert.match(source, /node-version:\s*24/);
+  assert.match(source, /npm (?:install -g|i -g) npm@11\.15\.0/);
+  assert.match(source, /verify-checksum\.mjs/);
+  assert.match(source, /generate-demos\.mjs.*--check/);
+  assert.equal((source.match(/npm stage publish/g) || []).length, 1);
+  assert.doesNotMatch(source, /npm publish|NODE_AUTH_TOKEN|NPM_TOKEN|approve|promote/i);
+  assert.doesNotMatch(source, /cache:/);
+});
+
+test('staged publishing binds required dispatch commit and artifact checksum before stage creation', () => {
+  const source = workflow('publish-staged.yml');
+  const text = runbook('later-staged-publishing.md');
+  assert.match(source, /expected_commit:\s*\n\s+description:.*\n\s+required: true\s*\n\s+type: string/);
+  assert.match(source, /expected_artifact_sha256:\s*\n\s+description:.*\n\s+required: true\s*\n\s+type: string/);
+  assert.match(source, /EXPECTED_COMMIT: \$\{\{ inputs\.expected_commit \}\}/);
+  assert.match(source, /EXPECTED_ARTIFACT_SHA256: \$\{\{ inputs\.expected_artifact_sha256 \}\}/);
+  assert.match(source, /ACTUAL_COMMIT: \$\{\{ github\.sha \}\}/);
+  assert.ok(source.includes('[[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]'));
+  assert.ok(source.includes('[[ "$EXPECTED_ARTIFACT_SHA256" =~ ^[0-9a-f]{64}$ ]]'));
+  assert.ok(source.includes('[[ "$ACTUAL_COMMIT" == "$EXPECTED_COMMIT" ]]'));
+  assert.ok(source.includes('sha256sum "$ARTIFACT"'));
+  assert.ok(source.includes('[[ "$ACTUAL_ARTIFACT_SHA256" == "$EXPECTED_ARTIFACT_SHA256" ]]'));
+
+  const stagePublish = source.indexOf('npm stage publish');
+  for (const guard of [
+    '[[ "$ACTUAL_COMMIT" == "$EXPECTED_COMMIT" ]]',
+    '[[ "$ACTUAL_ARTIFACT_SHA256" == "$EXPECTED_ARTIFACT_SHA256" ]]',
+  ]) {
+    assert.ok(source.indexOf(guard) < stagePublish, `${guard} must run before npm stage publish`);
+  }
+  assert.match(text, /`expected_commit`.*40-character lowercase hexadecimal commit/i);
+  assert.match(text, /`expected_artifact_sha256`.*64-character lowercase hexadecimal SHA-256/i);
+  assert.match(text, /distinct fresh explicit user authorization/i);
+  assert.ok(text.indexOf('npm stage publish') < text.indexOf('maintainer 2FA'));
+});
+
+test('first-publish runbook preserves every separately approved gate in order', () => {
+  const text = runbook('first-publish.md');
+  const ordered = [
+    'create the final private repository',
+    'push the final commit',
+    'run private CI',
+    'push the immutable v0.1.0 tag',
+    'verify-private-release-tag.mjs',
+    'npm whoami',
+    'npm view taskmem name version --json',
+    'npm publish ./taskmem-0.1.0.tgz --access public',
+    'verify-public-registry.mjs',
+    'make the GitHub repository public',
+  ];
+  let previous = -1;
+  for (const phrase of ordered) {
+    const index = text.indexOf(phrase);
+    assert.ok(index > previous, `${phrase} must exist in the approved order`);
+    previous = index;
+  }
+  assert.match(text, /repository_visibility.*private/);
+  assert.match(text, /rendered npm (?:README|page)/i);
+  assert.match(text, /E404.*only allowed/i);
+  assert.match(text, /no OIDC provenance/i);
+  assert.match(text, /fresh explicit (?:user )?authorization/gi);
+  assert.doesNotMatch(text.slice(0, text.indexOf('verify-private-release-tag.mjs')), /ready_for_package_publish_approval:\s*true/);
+  assert.doesNotMatch(text.slice(0, text.indexOf('verify-public-registry.mjs')), /ready_for_public_visibility_approval:\s*true/);
+});
+
+test('later-publish runbook separates stage creation from 2FA promotion and records current requirements', () => {
+  const text = runbook('later-staged-publishing.md');
+  assert.match(text, /Source requirements checked: 2026-07-22/);
+  assert.match(text, /Node(?:\.js)? (?:>=|at least) 22\.14/i);
+  assert.match(text, /npm (?:>=|at least) 11\.5\.1/i);
+  assert.match(text, /npm (?:>=|at least) 11\.15\.0/i);
+  assert.match(text, /package must already exist/i);
+  assert.match(text, /protected `npm-stage` environment/i);
+  assert.match(text, /token.*disallow/i);
+  assert.match(text, /npm stage publish/);
+  assert.match(text, /maintainer 2FA/i);
+  assert.ok(text.indexOf('npm stage publish') < text.indexOf('maintainer 2FA'));
+  assert.match(text, /distinct fresh explicit user authorization/i);
+  assert.match(text, /does not raise TaskMem's Node 20 runtime floor/i);
+});
+
+test('readiness checklist cannot advance publication or visibility before bound evidence', () => {
+  const text = runbook('readiness-checklist.md');
+  assert.match(text, /ready_for_private_push_approval/);
+  assert.match(text, /ready_for_package_publish_approval/);
+  assert.match(text, /repository_visibility.*private/);
+  assert.match(text, /ready_for_public_visibility_approval/);
+  assert.match(text, /rendered npm (?:README|page)/i);
+  assert.match(text, /external_mutations_performed.*false/);
 });

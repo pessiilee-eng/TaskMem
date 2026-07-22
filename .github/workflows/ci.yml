@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  supported_source:
+    name: Source / ${{ matrix.os }} / Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts
+      - run: npm test
+
+  windows_refusal:
+    name: Windows Node 20 explicit refusal
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+      - run: npm ci --ignore-scripts
+      - name: Setup must refuse Windows without mutation
+        shell: pwsh
+        run: |
+          $isolatedHome = Join-Path $env:RUNNER_TEMP "taskmem-windows-home"
+          New-Item -ItemType Directory -Path $isolatedHome | Out-Null
+          $env:HOME = $isolatedHome
+          $env:USERPROFILE = $isolatedHome
+          $env:TASKMEM_HOME = Join-Path $isolatedHome ".taskmem"
+          $before = @(Get-ChildItem -Force -Recurse $isolatedHome | ForEach-Object FullName)
+          $output = & node bin/taskmem.mjs setup --agents codex --project-parent (Join-Path $isolatedHome "projects") --dry-run --json 2>&1
+          $status = $LASTEXITCODE
+          $after = @(Get-ChildItem -Force -Recurse $isolatedHome | ForEach-Object FullName)
+          if ($status -eq 0) { throw "Windows setup unexpectedly succeeded" }
+          if (($output -join "`n") -notmatch "Windows is not supported") { throw "Windows refusal was not explicit" }
+          if (Compare-Object $before $after) { throw "Windows setup refusal must not mutate HOME" }
