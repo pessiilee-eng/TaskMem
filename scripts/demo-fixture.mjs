@@ -110,7 +110,19 @@ function normalizedSnapshotBytes(bytes, projectRoot, relativePath) {
   }
   return Buffer.from(bytes.toString('utf8')
     .replaceAll(projectRoot, '<project-root>')
-    .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, '<timestamp>'));
+    .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, '<timestamp>')
+    .replace(
+      /archive\/checkpoints\/(checkpoint|legacy-ledger)-[0-9A-Za-z-]+-[a-f0-9]{64}\.json/g,
+      'archive/checkpoints/$1-<normalized-reference>.json',
+    ));
+}
+
+function normalizedSnapshotPath(relativePath, bytes) {
+  const match = relativePath.match(
+    /^archive\/checkpoints\/(checkpoint|legacy-ledger)-[0-9A-Za-z-]+-[a-f0-9]{64}\.json$/u,
+  );
+  if (!match) return relativePath;
+  return `archive/checkpoints/${match[1]}-${sha256(bytes)}.json`;
 }
 
 function taskmemTreeSnapshot(projectRoot, { presented = false } = {}) {
@@ -123,18 +135,22 @@ function taskmemTreeSnapshot(projectRoot, { presented = false } = {}) {
       const bytes = presented
         ? normalizedSnapshotBytes(Buffer.from(target), projectRoot, relativePath)
         : Buffer.from(target);
-      const node = { path: relativePath, type: 'symlink', sha256: sha256(bytes) };
+      const snapshotPath = presented ? normalizedSnapshotPath(relativePath, bytes) : relativePath;
+      const node = { path: snapshotPath, type: 'symlink', sha256: sha256(bytes) };
       return { node, flattened: [node] };
     }
     if (entry.isFile()) {
       const raw = readFileSync(path);
       const bytes = presented ? normalizedSnapshotBytes(raw, projectRoot, relativePath) : raw;
-      const node = { path: relativePath, type: 'file', sha256: sha256(bytes) };
+      const snapshotPath = presented ? normalizedSnapshotPath(relativePath, bytes) : relativePath;
+      const node = { path: snapshotPath, type: 'file', sha256: sha256(bytes) };
       return { node, flattened: [node] };
     }
     if (entry.isDirectory()) {
       const children = readdirSync(path).toSorted().map(name => (
         visit(join(path, name), relativePath === '.' ? name : `${relativePath}/${name}`)
+      )).toSorted((left, right) => (
+        left.node.path < right.node.path ? -1 : left.node.path > right.node.path ? 1 : 0
       ));
       const digestInput = children.map(({ node }) => ({
         name: node.path.slice(node.path.lastIndexOf('/') + 1), type: node.type, sha256: node.sha256,

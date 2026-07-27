@@ -71,8 +71,10 @@
 1. Phase A: Tasks 0-2 freeze the identity assumptions and authoritative state contract.
 2. Phase B: Tasks 3-7 build managed setup, integrations, activation, and adapters.
 3. Phase C: Tasks 8-10 prove the exact artifact, demos, and CI/release mechanics.
-4. Phase D: Tasks 11-13 build public documentation, launch operations, and the final local rehearsal.
-5. Task 14 remains blocked until separately authorized human delivery.
+4. Phase D: Tasks 11-12 build public documentation and launch operations.
+5. Task 12A is a late mandatory integration gate for deployed TaskMem 3.3.1 semantics. It must pass before Task 13 and may not weaken any already-approved public safety boundary.
+6. Task 13 performs the final local rehearsal only after Tasks 12 and 12A are complete.
+7. Task 14 remains blocked until separately authorized human delivery.
 
 Core controller writes, managed-file patching, setup rollback, activation containment, and each provider driver require independent read-only review before their task is marked complete.
 
@@ -1428,6 +1430,68 @@ Expected: all drafts pass without vote/star solicitation, telemetry, fabricated 
 git add docs/launch scripts/check-public-claims.mjs tests/public-copy.test.mjs
 git commit -m "docs: prepare ethical TaskMem launch operations"
 ```
+
+## Task 12A: Safely merge deployed TaskMem 3.3.1 compact recovery
+
+**Files:**
+
+- Modify: `lib/core.mjs`
+- Modify: `lib/activation.mjs`
+- Modify: `scripts/demo-fixture.mjs`
+- Create: `tests/compact-context.test.mjs`
+- Modify: `tests/activation.test.mjs`
+- Modify: `tests/demo-generation.test.mjs`
+- Modify: `tests/release.test.mjs`
+- Modify: `tests/fixtures/integrations/policy/{codex,claude-code,hermes}.md`
+- Modify: `PROTOCOL.md`
+- Modify: `README.md`
+- Modify: `SECURITY.md`
+- Modify: `CHANGELOG.md`
+- Refresh exact-artifact proof: `docs/evidence/demo-resume.json`
+- Refresh exact-artifact proof: `docs/evidence/demo-collaboration.json`
+- Refresh generated assets: `docs/assets/demo-resume.svg`
+- Refresh generated assets: `docs/assets/demo-collaboration.svg`
+
+This is a behavior-level integration, not a directory copy from `~/.taskmem`. Keep package version `0.1.0`, state schema `3.0`, the four public agent modes, explicit controller transfer, managed setup transactions, and every existing public threat boundary.
+
+- [x] Write focused RED tests before implementation for:
+
+  - compact resume facts and contained `active_task_facts` without a normal full-STATE or task-body instruction;
+  - automatic injection restricted to verified v3 state, with control-character, per-field, nested-field, and complete-envelope limits;
+  - five recent v3 checkpoints in STATE plus complete committed history under `archive/checkpoints/`;
+  - lazy archival of an existing embedded v3 ledger;
+  - archive directory and leaf symlink refusal, hard-link refusal, and same-name content-collision refusal;
+  - checkpoint publication failure restoring STATE/READY and removing newly created archive records;
+  - handoff readback failure restoring STATE/READY, task artifacts, and newly created archive records;
+  - unchanged v2 original-schema checkpoint/handoff compatibility and legacy four-file read-only behavior.
+
+- [x] Add `resume_mode: "compact"` and a fixed runtime-owned `read_policy` to manual resume output. Include bounded active-task facts in the automatic recovery envelope, but never inject raw task bodies, checkpoint history, or legacy layouts automatically.
+
+- [x] Keep STATE as the sole current-work authority while rendering only the five latest checkpoint summaries. Store each committed v3 checkpoint as a mode-0600 regular JSON file inside the real, contained `archive/checkpoints/` directory and link records through `previous_checkpoint_ref`.
+
+- [x] Treat only records reachable from STATE's `last_checkpoint_ref` as committed history. Unreferenced crash leftovers are not current state and are ignored until an explicit audit; do not silently delete unknown project files.
+
+- [x] Existing archive ancestors must be physical non-symlink directories, references must name one allowed record kind directly beneath `archive/checkpoints/`, embedded references must be lexically safe, and leaves must be contained regular single-link files whose exact bytes match the deterministic record name. Any path escape, unsupported schema, symlink, hard link, special file, or content collision fails before STATE changes.
+
+- [x] Track archive records created by a checkpoint internally so checkpoint and handoff rollback remove only records created by the failed transaction. Never remove a pre-existing verified record.
+
+- [x] Update the canonical protocol clauses and public security wording. Do not claim cryptographic Agent identity, simultaneous writers, hidden-chat synchronization, or crash-atomic multi-file history beyond the verified STATE/READY publication contract.
+
+- [x] Run focused RED, focused GREEN, full, artifact, and deterministic-demo gates:
+
+```bash
+node --test tests/compact-context.test.mjs tests/release.test.mjs
+npm test
+node scripts/build-release-artifact.mjs
+node scripts/generate-demos.mjs --tarball dist/taskmem-0.1.0.tgz --write
+npm run test:demos
+npm run test:artifact
+git diff --check
+```
+
+- [x] Request an independent read-only security review of recovery injection, archive collision/containment, rollback completeness, controller enforcement preservation, v2 compatibility, and exact-artifact drift. The first review found a P1 traversal/intermediate-symlink bypass; the corrected implementation rejected both reproductions and passed focused rereview.
+
+- [x] Do not modify Task 12's active nine-file lease, perform an external action, change schema `3.0`, or copy the deployed core wholesale.
 
 ## Task 13: Rehearse the complete local release candidate and produce one readiness verdict
 

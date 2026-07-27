@@ -7,7 +7,9 @@
 - Add public Apache-2.0 package metadata and an umbrella `taskmem` CLI.
 - Add explicit, manifest-verified install, doctor, and uninstall commands with no npm `postinstall` mutation.
 - Make the complete public test suite checkout-relative and temporary-HOME safe.
-- Bound automatic recovery in a fixed untrusted-data envelope and decline automatic injection for legacy layouts.
+- Bound compact automatic recovery, including active-task facts, in a fixed untrusted-data envelope and decline automatic injection for legacy layouts.
+- Keep five recent checkpoint summaries in `STATE.md` and link complete committed v3 history through contained, content-addressed records under `archive/checkpoints/`.
+- Fail closed on checkpoint-archive path escapes, symlinks, hard links, special files, oversized records, non-canonical bytes, and content collisions; roll back records created by failed checkpoint or handoff publication.
 - Add generated packed-artifact checkpoint and controller-transfer proofs with immutable release evidence links.
 - Document supported security boundaries and early-release limitations, and add focused setup and bug report forms.
 

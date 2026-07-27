@@ -4,7 +4,7 @@
   "demo": "sequential-collaboration",
   "artifact": {
     "name": "taskmem-0.1.0.tgz",
-    "sha256": "10b1d11dd5bb53f8e51b6b6ec31dfce1f352f1b82fd78d85cbe781784cda3d8b"
+    "sha256": "53e1b8fd8dd361d6a7c518f4a1599ce57ed01e9fec4395183ebbea70c12778c1"
   },
   "title": "Sequential collaboration through explicit controller transfer",
   "commands": [
@@ -410,12 +410,12 @@
           {
             "path": ".",
             "type": "directory",
-            "sha256": "3c6aa1a6dbb8849ed2246722353d8e772dd2fe836a63ce5dc4a14f7b730d323e"
+            "sha256": "6c43b195e801ce95bd2caff4a867a8f5ba023aa40755cc1b279202113bb13258"
           },
           {
             "path": "PROTOCOL.md",
             "type": "file",
-            "sha256": "f78a0fb56fb070dec39508f35fea473358f67e961d68a7f9fcd852833863b48e"
+            "sha256": "8b72695ebcce2b37b99b2b7e3a1e7c2c3fa548faa1db10c1278dcf291ff06440"
           },
           {
             "path": "READY",
@@ -430,17 +430,37 @@
           {
             "path": "STATE.md",
             "type": "file",
-            "sha256": "c009fe8635c1e89bd80d0b242018ff1a6c17774405dd491f15484133de9a86e3"
+            "sha256": "da769ca4c737c7d94ea706a4aec86b1bfdb9958855f99d4b846cf953427cd702"
           },
           {
             "path": "archive",
             "type": "directory",
-            "sha256": "39e288a156e1a69ce6dd8ba15ef3b8ab6e993f38c67e4568fe1ed85dfac7a760"
+            "sha256": "497389afd80ab2165ad130500e4160431995c5dbb16bc20cc2cb007f863de12e"
           },
           {
             "path": "archive/INDEX.md",
             "type": "file",
-            "sha256": "ce62df5deb5a014a2dd1905dac083c851b59891a75d2119769dcf77bb9b4f13f"
+            "sha256": "c7487c64d200b9a4b78d561b1272e2ba90fa80f8370629617daa1450eb415b0d"
+          },
+          {
+            "path": "archive/checkpoints",
+            "type": "directory",
+            "sha256": "612cf0722f2317eb9d888f5c0a11b4a12e84b3fc2f2cb7add4177bd8bdee7f14"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-277e1c7f321b12088392060536a89b8a0b92c12b7cc0a18b989dd21f19a7af71.json",
+            "type": "file",
+            "sha256": "277e1c7f321b12088392060536a89b8a0b92c12b7cc0a18b989dd21f19a7af71"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-31501a29efa87dc7dea880cdcd14b9137048660497eb8c80e7a431c73aa1f9ae.json",
+            "type": "file",
+            "sha256": "31501a29efa87dc7dea880cdcd14b9137048660497eb8c80e7a431c73aa1f9ae"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-482e8f0b09da7c7c19805af39ef0edd1ab5c181e4d599a63aceed615d34aef99.json",
+            "type": "file",
+            "sha256": "482e8f0b09da7c7c19805af39ef0edd1ab5c181e4d599a63aceed615d34aef99"
           },
           {
             "path": "modules",
@@ -472,12 +492,12 @@
           {
             "path": ".",
             "type": "directory",
-            "sha256": "3c6aa1a6dbb8849ed2246722353d8e772dd2fe836a63ce5dc4a14f7b730d323e"
+            "sha256": "6c43b195e801ce95bd2caff4a867a8f5ba023aa40755cc1b279202113bb13258"
           },
           {
             "path": "PROTOCOL.md",
             "type": "file",
-            "sha256": "f78a0fb56fb070dec39508f35fea473358f67e961d68a7f9fcd852833863b48e"
+            "sha256": "8b72695ebcce2b37b99b2b7e3a1e7c2c3fa548faa1db10c1278dcf291ff06440"
           },
           {
             "path": "READY",
@@ -492,17 +512,37 @@
           {
             "path": "STATE.md",
             "type": "file",
-            "sha256": "c009fe8635c1e89bd80d0b242018ff1a6c17774405dd491f15484133de9a86e3"
+            "sha256": "da769ca4c737c7d94ea706a4aec86b1bfdb9958855f99d4b846cf953427cd702"
           },
           {
             "path": "archive",
             "type": "directory",
-            "sha256": "39e288a156e1a69ce6dd8ba15ef3b8ab6e993f38c67e4568fe1ed85dfac7a760"
+            "sha256": "497389afd80ab2165ad130500e4160431995c5dbb16bc20cc2cb007f863de12e"
           },
           {
             "path": "archive/INDEX.md",
             "type": "file",
-            "sha256": "ce62df5deb5a014a2dd1905dac083c851b59891a75d2119769dcf77bb9b4f13f"
+            "sha256": "c7487c64d200b9a4b78d561b1272e2ba90fa80f8370629617daa1450eb415b0d"
+          },
+          {
+            "path": "archive/checkpoints",
+            "type": "directory",
+            "sha256": "612cf0722f2317eb9d888f5c0a11b4a12e84b3fc2f2cb7add4177bd8bdee7f14"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-277e1c7f321b12088392060536a89b8a0b92c12b7cc0a18b989dd21f19a7af71.json",
+            "type": "file",
+            "sha256": "277e1c7f321b12088392060536a89b8a0b92c12b7cc0a18b989dd21f19a7af71"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-31501a29efa87dc7dea880cdcd14b9137048660497eb8c80e7a431c73aa1f9ae.json",
+            "type": "file",
+            "sha256": "31501a29efa87dc7dea880cdcd14b9137048660497eb8c80e7a431c73aa1f9ae"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-482e8f0b09da7c7c19805af39ef0edd1ab5c181e4d599a63aceed615d34aef99.json",
+            "type": "file",
+            "sha256": "482e8f0b09da7c7c19805af39ef0edd1ab5c181e4d599a63aceed615d34aef99"
           },
           {
             "path": "modules",
@@ -546,12 +586,12 @@
           {
             "path": ".",
             "type": "directory",
-            "sha256": "ce6f2640f243d6da58ec5ea8db3d8353dab51f2805e998283353d07d816a70bf"
+            "sha256": "b8348998d16075f37514c8a63f1276e280155bd960403ddae769330b6ce93afe"
           },
           {
             "path": "PROTOCOL.md",
             "type": "file",
-            "sha256": "f78a0fb56fb070dec39508f35fea473358f67e961d68a7f9fcd852833863b48e"
+            "sha256": "8b72695ebcce2b37b99b2b7e3a1e7c2c3fa548faa1db10c1278dcf291ff06440"
           },
           {
             "path": "READY",
@@ -566,17 +606,47 @@
           {
             "path": "STATE.md",
             "type": "file",
-            "sha256": "e53436cc6e27d68b8298eb6083b4c313de6e31a757bf69031fe8dfbd7df6c8ff"
+            "sha256": "2b24ca2e223cd91b641479fed153cff76765dbf29929840e7c548a51e618bb37"
           },
           {
             "path": "archive",
             "type": "directory",
-            "sha256": "39e288a156e1a69ce6dd8ba15ef3b8ab6e993f38c67e4568fe1ed85dfac7a760"
+            "sha256": "dd243781b5363b9aff2e4b4220d5be72b63d2dace66e69ed14733644227f86ba"
           },
           {
             "path": "archive/INDEX.md",
             "type": "file",
-            "sha256": "ce62df5deb5a014a2dd1905dac083c851b59891a75d2119769dcf77bb9b4f13f"
+            "sha256": "c7487c64d200b9a4b78d561b1272e2ba90fa80f8370629617daa1450eb415b0d"
+          },
+          {
+            "path": "archive/checkpoints",
+            "type": "directory",
+            "sha256": "c1e079087831f6aa02fed3966040257c66fc33d8591f5d9bf1ca3dae95cb2b7e"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-277e1c7f321b12088392060536a89b8a0b92c12b7cc0a18b989dd21f19a7af71.json",
+            "type": "file",
+            "sha256": "277e1c7f321b12088392060536a89b8a0b92c12b7cc0a18b989dd21f19a7af71"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-31501a29efa87dc7dea880cdcd14b9137048660497eb8c80e7a431c73aa1f9ae.json",
+            "type": "file",
+            "sha256": "31501a29efa87dc7dea880cdcd14b9137048660497eb8c80e7a431c73aa1f9ae"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-482e8f0b09da7c7c19805af39ef0edd1ab5c181e4d599a63aceed615d34aef99.json",
+            "type": "file",
+            "sha256": "482e8f0b09da7c7c19805af39ef0edd1ab5c181e4d599a63aceed615d34aef99"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-485bc5d2a75144da10a17bfd20a5171327ab8deba2fa1b6eeb9a1e122f5294c3.json",
+            "type": "file",
+            "sha256": "485bc5d2a75144da10a17bfd20a5171327ab8deba2fa1b6eeb9a1e122f5294c3"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-e068e8aab61df5e4a337365f41a97954713e8c157913ac8fbde732d88c3da970.json",
+            "type": "file",
+            "sha256": "e068e8aab61df5e4a337365f41a97954713e8c157913ac8fbde732d88c3da970"
           },
           {
             "path": "conflicts.log",
@@ -613,12 +683,12 @@
           {
             "path": ".",
             "type": "directory",
-            "sha256": "ce6f2640f243d6da58ec5ea8db3d8353dab51f2805e998283353d07d816a70bf"
+            "sha256": "b8348998d16075f37514c8a63f1276e280155bd960403ddae769330b6ce93afe"
           },
           {
             "path": "PROTOCOL.md",
             "type": "file",
-            "sha256": "f78a0fb56fb070dec39508f35fea473358f67e961d68a7f9fcd852833863b48e"
+            "sha256": "8b72695ebcce2b37b99b2b7e3a1e7c2c3fa548faa1db10c1278dcf291ff06440"
           },
           {
             "path": "READY",
@@ -633,17 +703,47 @@
           {
             "path": "STATE.md",
             "type": "file",
-            "sha256": "e53436cc6e27d68b8298eb6083b4c313de6e31a757bf69031fe8dfbd7df6c8ff"
+            "sha256": "2b24ca2e223cd91b641479fed153cff76765dbf29929840e7c548a51e618bb37"
           },
           {
             "path": "archive",
             "type": "directory",
-            "sha256": "39e288a156e1a69ce6dd8ba15ef3b8ab6e993f38c67e4568fe1ed85dfac7a760"
+            "sha256": "dd243781b5363b9aff2e4b4220d5be72b63d2dace66e69ed14733644227f86ba"
           },
           {
             "path": "archive/INDEX.md",
             "type": "file",
-            "sha256": "ce62df5deb5a014a2dd1905dac083c851b59891a75d2119769dcf77bb9b4f13f"
+            "sha256": "c7487c64d200b9a4b78d561b1272e2ba90fa80f8370629617daa1450eb415b0d"
+          },
+          {
+            "path": "archive/checkpoints",
+            "type": "directory",
+            "sha256": "c1e079087831f6aa02fed3966040257c66fc33d8591f5d9bf1ca3dae95cb2b7e"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-277e1c7f321b12088392060536a89b8a0b92c12b7cc0a18b989dd21f19a7af71.json",
+            "type": "file",
+            "sha256": "277e1c7f321b12088392060536a89b8a0b92c12b7cc0a18b989dd21f19a7af71"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-31501a29efa87dc7dea880cdcd14b9137048660497eb8c80e7a431c73aa1f9ae.json",
+            "type": "file",
+            "sha256": "31501a29efa87dc7dea880cdcd14b9137048660497eb8c80e7a431c73aa1f9ae"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-482e8f0b09da7c7c19805af39ef0edd1ab5c181e4d599a63aceed615d34aef99.json",
+            "type": "file",
+            "sha256": "482e8f0b09da7c7c19805af39ef0edd1ab5c181e4d599a63aceed615d34aef99"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-485bc5d2a75144da10a17bfd20a5171327ab8deba2fa1b6eeb9a1e122f5294c3.json",
+            "type": "file",
+            "sha256": "485bc5d2a75144da10a17bfd20a5171327ab8deba2fa1b6eeb9a1e122f5294c3"
+          },
+          {
+            "path": "archive/checkpoints/checkpoint-e068e8aab61df5e4a337365f41a97954713e8c157913ac8fbde732d88c3da970.json",
+            "type": "file",
+            "sha256": "e068e8aab61df5e4a337365f41a97954713e8c157913ac8fbde732d88c3da970"
           },
           {
             "path": "conflicts.log",
@@ -697,12 +797,12 @@
         {
           "path": ".",
           "type": "directory",
-          "sha256": "3c6aa1a6dbb8849ed2246722353d8e772dd2fe836a63ce5dc4a14f7b730d323e"
+          "sha256": "6c43b195e801ce95bd2caff4a867a8f5ba023aa40755cc1b279202113bb13258"
         },
         {
           "path": "PROTOCOL.md",
           "type": "file",
-          "sha256": "f78a0fb56fb070dec39508f35fea473358f67e961d68a7f9fcd852833863b48e"
+          "sha256": "8b72695ebcce2b37b99b2b7e3a1e7c2c3fa548faa1db10c1278dcf291ff06440"
         },
         {
           "path": "READY",
@@ -717,17 +817,37 @@
         {
           "path": "STATE.md",
           "type": "file",
-          "sha256": "c009fe8635c1e89bd80d0b242018ff1a6c17774405dd491f15484133de9a86e3"
+          "sha256": "da769ca4c737c7d94ea706a4aec86b1bfdb9958855f99d4b846cf953427cd702"
         },
         {
           "path": "archive",
           "type": "directory",
-          "sha256": "39e288a156e1a69ce6dd8ba15ef3b8ab6e993f38c67e4568fe1ed85dfac7a760"
+          "sha256": "497389afd80ab2165ad130500e4160431995c5dbb16bc20cc2cb007f863de12e"
         },
         {
           "path": "archive/INDEX.md",
           "type": "file",
-          "sha256": "ce62df5deb5a014a2dd1905dac083c851b59891a75d2119769dcf77bb9b4f13f"
+          "sha256": "c7487c64d200b9a4b78d561b1272e2ba90fa80f8370629617daa1450eb415b0d"
+        },
+        {
+          "path": "archive/checkpoints",
+          "type": "directory",
+          "sha256": "612cf0722f2317eb9d888f5c0a11b4a12e84b3fc2f2cb7add4177bd8bdee7f14"
+        },
+        {
+          "path": "archive/checkpoints/checkpoint-277e1c7f321b12088392060536a89b8a0b92c12b7cc0a18b989dd21f19a7af71.json",
+          "type": "file",
+          "sha256": "277e1c7f321b12088392060536a89b8a0b92c12b7cc0a18b989dd21f19a7af71"
+        },
+        {
+          "path": "archive/checkpoints/checkpoint-31501a29efa87dc7dea880cdcd14b9137048660497eb8c80e7a431c73aa1f9ae.json",
+          "type": "file",
+          "sha256": "31501a29efa87dc7dea880cdcd14b9137048660497eb8c80e7a431c73aa1f9ae"
+        },
+        {
+          "path": "archive/checkpoints/checkpoint-482e8f0b09da7c7c19805af39ef0edd1ab5c181e4d599a63aceed615d34aef99.json",
+          "type": "file",
+          "sha256": "482e8f0b09da7c7c19805af39ef0edd1ab5c181e4d599a63aceed615d34aef99"
         },
         {
           "path": "modules",
@@ -759,12 +879,12 @@
         {
           "path": ".",
           "type": "directory",
-          "sha256": "4048d41baf8d126494c84f6060c33ba0e2e4f99b3b0bae32e281a0b580b2dbf0"
+          "sha256": "bcdf2245866d6ffa77383d25af0ff96d76db3dbb12a90a8987cbb7353e66af8b"
         },
         {
           "path": "PROTOCOL.md",
           "type": "file",
-          "sha256": "f78a0fb56fb070dec39508f35fea473358f67e961d68a7f9fcd852833863b48e"
+          "sha256": "8b72695ebcce2b37b99b2b7e3a1e7c2c3fa548faa1db10c1278dcf291ff06440"
         },
         {
           "path": "READY",
@@ -779,17 +899,37 @@
         {
           "path": "STATE.md",
           "type": "file",
-          "sha256": "c009fe8635c1e89bd80d0b242018ff1a6c17774405dd491f15484133de9a86e3"
+          "sha256": "da769ca4c737c7d94ea706a4aec86b1bfdb9958855f99d4b846cf953427cd702"
         },
         {
           "path": "archive",
           "type": "directory",
-          "sha256": "39e288a156e1a69ce6dd8ba15ef3b8ab6e993f38c67e4568fe1ed85dfac7a760"
+          "sha256": "497389afd80ab2165ad130500e4160431995c5dbb16bc20cc2cb007f863de12e"
         },
         {
           "path": "archive/INDEX.md",
           "type": "file",
-          "sha256": "ce62df5deb5a014a2dd1905dac083c851b59891a75d2119769dcf77bb9b4f13f"
+          "sha256": "c7487c64d200b9a4b78d561b1272e2ba90fa80f8370629617daa1450eb415b0d"
+        },
+        {
+          "path": "archive/checkpoints",
+          "type": "directory",
+          "sha256": "612cf0722f2317eb9d888f5c0a11b4a12e84b3fc2f2cb7add4177bd8bdee7f14"
+        },
+        {
+          "path": "archive/checkpoints/checkpoint-277e1c7f321b12088392060536a89b8a0b92c12b7cc0a18b989dd21f19a7af71.json",
+          "type": "file",
+          "sha256": "277e1c7f321b12088392060536a89b8a0b92c12b7cc0a18b989dd21f19a7af71"
+        },
+        {
+          "path": "archive/checkpoints/checkpoint-31501a29efa87dc7dea880cdcd14b9137048660497eb8c80e7a431c73aa1f9ae.json",
+          "type": "file",
+          "sha256": "31501a29efa87dc7dea880cdcd14b9137048660497eb8c80e7a431c73aa1f9ae"
+        },
+        {
+          "path": "archive/checkpoints/checkpoint-482e8f0b09da7c7c19805af39ef0edd1ab5c181e4d599a63aceed615d34aef99.json",
+          "type": "file",
+          "sha256": "482e8f0b09da7c7c19805af39ef0edd1ab5c181e4d599a63aceed615d34aef99"
         },
         {
           "path": "conflicts.log",

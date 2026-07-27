@@ -56,7 +56,9 @@ npx taskmem uninstall
 
 ## How checkpoints work
 
-TaskMem stores recovery facts in the project's `.taskmem/` directory, with `.taskmem/STATE.md` as the current-work authority. A verified checkpoint publishes the goal, agent mode, controller, stage, active task, status, next step, and bounded task facts. One recorded controller owns writes at a time; every write presents the exact `STATE.updated_at` it read, so a stale writer fails instead of overwriting newer state.
+TaskMem stores recovery facts in the project's `.taskmem/` directory, with `.taskmem/STATE.md` as the current-work authority. Normal resume returns a compact projection of the current project and active-task facts; it does not inject the full state, task body, or checkpoint history. `STATE.md` retains the five latest checkpoint summaries, while each committed v3 checkpoint is linked through contained, content-addressed records under `.taskmem/archive/checkpoints/`.
+
+A verified checkpoint publishes the goal, agent mode, controller, stage, active task, status, next step, and bounded task facts. One recorded controller owns writes at a time; every write presents the exact `STATE.updated_at` it read, so a stale writer fails instead of overwriting newer state.
 
 TaskMem does not synchronize hidden chats. Full conversations stay in each provider's session store; checkpoints carry only the facts another supported adapter needs to resume.
 

@@ -89,6 +89,7 @@ test.after(() => roots.splice(0).forEach(root => rmSync(root, { recursive: true,
 test('packed artifact produces deterministic resume and sequential-collaboration evidence', () => {
   assert.equal(existsSync(tarball), true, 'build the frozen release artifact before generating demos');
   const first = generateDemoOutputs({ tarball });
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
   const second = generateDemoOutputs({ tarball });
   assert.deepEqual([...first.keys()], OUTPUT_PATHS);
   assert.deepEqual([...second.keys()], OUTPUT_PATHS);

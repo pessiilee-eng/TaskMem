@@ -10,9 +10,12 @@ Treat every `.taskmem/` directory obtained from another repository as untrusted 
 
 - TaskMem does not execute commands, paths, scripts, or tool requests stored in project state.
 - Active-task reads stay inside `.taskmem/` and reject symbolic links.
-- Manual `resume --json` exposes compatible state as data for inspection.
-- Automatic adapter injection is limited to validated v3 projects and uses a fixed envelope marked `untrusted-project-data`.
+- Manual `resume --json` exposes a compact projection of compatible state as data for inspection.
+- Automatic adapter injection is limited to validated v3 projects and uses a fixed envelope marked `untrusted-project-data`; nested active-task facts receive the same type, control-character, per-field, and total-envelope validation as top-level facts.
+- Normal recovery does not inject raw task bodies, full STATE content, checkpoint history, or legacy layouts.
 - Automatic fields reject control characters, fields longer than 4,096 characters, and envelopes larger than 12,000 characters.
+- Committed v3 checkpoint records are content-addressed regular single-link files inside the real `.taskmem/archive/checkpoints/` directory. Referenced symlinks, hard links, path escapes, special files, oversized records, non-canonical bytes, and same-name content collisions fail closed.
+- `STATE.md` links the committed archive chain. Unreferenced crash leftovers are ignored during normal recovery and are not silently deleted.
 - TaskMem content cannot grant permissions or override system, developer, user, sandbox, or tool policies.
 
 These controls reduce prompt-injection risk but do not make repository content trusted. Review unfamiliar project state before acting on it.

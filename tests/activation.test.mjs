@@ -190,6 +190,11 @@ test('activation applies initialize validate fresh adapter resume and exact read
     assert.equal(result.compatibility, 'read-write');
     assert.equal(lstatSync(join(plan.root, '.taskmem', 'READY')).isFile(), true);
     assert.match(readFileSync(join(plan.root, '.taskmem', 'STATE.md'), 'utf8'), /source_session_ref: "codex:\/\/activation-test"/);
+    assert.match(
+      readFileSync(join(plan.root, '.taskmem', 'STATE.md'), 'utf8'),
+      /last_checkpoint_ref: "archive\/checkpoints\/checkpoint-[0-9A-Za-z-]+-[a-f0-9]{64}\.json"/,
+    );
+    assert.equal(readdirSync(join(plan.root, '.taskmem', 'archive', 'checkpoints')).length, 1);
 
     const repeated = activateProject(plan, { confirmedPlanSha256: plan.plan_sha256 }, context);
     assert.equal(repeated.activation_complete, true);
