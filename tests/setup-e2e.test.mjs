@@ -71,7 +71,7 @@ async function killPausedChild(child) {
   await once(child, 'exit');
 }
 
-test('setup is repeatable, doctor is ready, and uninstall preserves unrelated and project state', () => {
+test('setup is repeatable, doctor reports unverified Codex hook trust, and uninstall preserves unrelated and project state', () => {
   const fx = fixture();
   try {
     let plan = buildSetupPlan(fx.args, fx.context);
@@ -80,18 +80,27 @@ test('setup is repeatable, doctor is ready, and uninstall preserves unrelated an
     plan = buildSetupPlan(fx.args, installedContext);
     assert.equal(plan.operations.find(operation => operation.id === 'launcher').action, 'adopt-launcher');
     assert.match(plan.operations.find(operation => operation.id === 'codex').action, /^adopt-/);
+    assert.match(plan.operations.find(operation => operation.id === 'codex:1').action, /^adopt-/);
     assert.equal(applySetupPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, installedContext).ok, true);
 
     const doctor = doctorTaskmem(fx.args, fx.context);
     assert.deepEqual(doctor, {
-      ok: true, ready: true, kind: 'taskmem.doctor', runtime: 'healthy', launcher: 'healthy',
-      integrations: { codex: 'healthy' }, project_parent: 'healthy', pending_actions: [],
+      ok: true, ready: false, kind: 'taskmem.doctor', runtime: 'healthy', launcher: 'healthy',
+      integrations: { codex: 'configured_provider_trust_unverified' },
+      integration_structural_health: { codex: 'healthy' },
+      project_parent: 'healthy',
+      pending_actions: [
+        'Open Codex /hooks and verify the installed TaskMem SessionStart and Stop hooks are trusted and enabled; TaskMem will not write or infer hook trust approval.',
+      ],
     });
 
     const uninstall = buildUninstallPlan(fx.args, fx.context);
     assert.equal(applyUninstallPlan(uninstall, { confirmedPlanSha256: uninstall.plan_sha256 }, fx.context).ok, true);
     assert.equal(existsSync(join(fx.home, '.taskmem')), false);
     assert.equal(readFileSync(fx.agents, 'utf8'), 'keep this unrelated rule\n');
+    const hooks = JSON.parse(readFileSync(join(fx.home, '.codex', 'hooks.json'), 'utf8'));
+    assert.deepEqual(hooks.hooks.SessionStart, [{ matcher: '', hooks: [] }]);
+    assert.deepEqual(hooks.hooks.Stop, [{ matcher: '', hooks: [] }]);
     assert.equal(readFileSync(join(fx.projectMemory, 'STATE.md'), 'utf8'), 'preserve project state\n');
   } finally { fx.cleanup(); }
 });

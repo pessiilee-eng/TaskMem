@@ -159,29 +159,66 @@ function fullJourney(tarball) {
   const cacheJourney = join(isolated, 'npm-cache-journey');
   const normalPrefix = join(isolated, 'normal-install');
   const journeyPrefix = join(isolated, 'journey-install');
+  const taskmemHome = join(home, '.taskmem');
   const codexConfig = join(home, '.codex', 'AGENTS.md');
+  const codexHooks = join(home, '.codex', 'hooks.json');
   const claudeConfig = join(home, '.claude', 'CLAUDE.md');
   const claudeSettings = join(home, '.claude', 'settings.json');
   const hermesSoul = join(home, '.hermes', 'SOUL.md');
   const hermesConfig = join(home, '.hermes', 'config.yaml');
   const approval = join(home, '.hermes', 'native-approvals.json');
-  const auditedConfigs = [codexConfig, claudeConfig, claudeSettings, hermesSoul, hermesConfig, approval];
+  const auditedProviderConfigs = [codexConfig, codexHooks, claudeConfig, claudeSettings, hermesSoul, hermesConfig];
+  const auditedProviderConfigLabels = [
+    'codex/AGENTS.md',
+    'codex/hooks.json',
+    'claude/CLAUDE.md',
+    'claude/settings.json',
+    'hermes/SOUL.md',
+    'hermes/config.yaml',
+  ];
+  const auditedConfigs = [...auditedProviderConfigs, approval];
+  const inertUserHooks = {
+    user_setting: true,
+    hooks: {
+      SessionStart: [{
+        matcher: 'packed-user-session-start',
+        hooks: [{
+          type: 'command',
+          command: 'packed-fixture-session-start-command-data',
+          timeout: 7,
+        }],
+      }],
+      Stop: [{
+        matcher: 'packed-user-stop',
+        hooks: [{
+          type: 'command',
+          command: 'packed-fixture-stop-command-data',
+          timeout: 7,
+        }],
+      }],
+    },
+  };
+  const originalCodexHooks = `${JSON.stringify(inertUserHooks, null, 2)}\n`;
   try {
     for (const directory of [home, projects, bin, dirname(codexConfig), dirname(claudeConfig), dirname(hermesSoul), cacheNormal, cacheJourney]) {
       mkdirSync(directory, { recursive: true, mode: 0o700 });
     }
     writeFileSync(codexConfig, '# user codex configuration\n');
+    writeFileSync(codexHooks, originalCodexHooks);
     writeFileSync(claudeConfig, '# user claude configuration\n');
     writeFileSync(claudeSettings, '{"permissions":{}}\n');
     writeFileSync(hermesSoul, '# user hermes configuration\n');
     writeFileSync(hermesConfig, 'model: local\n');
-    const originalConfigurations = snapshot(auditedConfigs.slice(0, -1));
+    const originalConfigurations = snapshot(auditedProviderConfigs);
+    const originalConfigurationBytes = new Map(
+      auditedProviderConfigs.map(path => [path, readFileSync(path)]),
+    );
     const beforeNormal = snapshot(auditedConfigs);
     const commonEnv = {
       ...process.env,
       HOME: home,
       PATH: `${bin}:${process.env.PATH || '/usr/bin:/bin'}`,
-      TASKMEM_HOME: join(home, '.taskmem'),
+      TASKMEM_HOME: taskmemHome,
       CODEX_HOME: join(home, '.codex'),
       CLAUDE_HOME: join(home, '.claude'),
       HERMES_HOME: join(home, '.hermes'),
@@ -203,6 +240,31 @@ function fullJourney(tarball) {
     const setup = confirmedMutation(node, cli, 'setup', setupArgs, commonEnv);
     observeApproval('after_setup');
     if (!setup.ok) fail('Packed setup did not complete');
+    const expectedConfiguredCodexHooks = structuredClone(inertUserHooks);
+    const taskmemAdapterCommand = adapter => (
+      `bash '${join(taskmemHome, 'adapters', adapter).replace(/'/g, `'"'"'`)}'`
+    );
+    expectedConfiguredCodexHooks.hooks.SessionStart.push({
+      matcher: '',
+      hooks: [{
+        type: 'command',
+        command: taskmemAdapterCommand('codex-session-start.sh'),
+        timeout: 10,
+      }],
+    });
+    expectedConfiguredCodexHooks.hooks.Stop.push({
+      matcher: '',
+      hooks: [{
+        type: 'command',
+        command: taskmemAdapterCommand('codex-stop-check.sh'),
+        timeout: 10,
+      }],
+    });
+    const configuredCodexHooks = JSON.parse(readFileSync(codexHooks, 'utf8'));
+    const codexHooksSetupExact = JSON.stringify(configuredCodexHooks) === JSON.stringify(expectedConfiguredCodexHooks);
+    if (!codexHooksSetupExact) {
+      fail('Packed setup did not preserve unrelated Codex hooks while adding only exact TaskMem handlers');
+    }
 
     observeApproval('before_pending_doctor');
     const pending = cliJson(node, cli, ['doctor', '--json'], commonEnv);
@@ -240,13 +302,38 @@ function fullJourney(tarball) {
     observeApproval('before_healthy_doctor');
     const healthy = cliJson(node, cli, ['doctor', '--consentText', simulatedNativeApproval.trim(), '--json'], commonEnv);
     observeApproval('after_healthy_doctor');
-    if (!healthy.ready || healthy.integrations?.hermes !== 'healthy') fail('Hermes native approval fixture was not recognized');
+    if (healthy.integrations?.hermes !== 'healthy'
+      || healthy.integration_structural_health?.hermes !== 'healthy') {
+      fail('Hermes native approval fixture was not recognized');
+    }
+    const codexReviewAction = healthy.pending_actions?.find(action => (
+      typeof action === 'string'
+      && /\bCodex\b/i.test(action)
+      && action.includes('/hooks')
+      && /\btrust(?:ed)?\b/i.test(action)
+    ));
+    if (healthy.ok !== true
+      || healthy.ready !== false
+      || healthy.integrations?.codex !== 'configured_provider_trust_unverified'
+      || healthy.integration_structural_health?.codex !== 'healthy'
+      || !codexReviewAction) {
+      fail('Packed doctor did not preserve provider-owned Codex hook trust');
+    }
 
     observeApproval('before_uninstall');
     const uninstall = confirmedMutation(node, cli, 'uninstall', ['--consentText', simulatedNativeApproval.trim()], commonEnv);
     observeApproval('after_uninstall');
     if (!uninstall.uninstalled || existsSync(join(home, '.taskmem'))) fail('Packed uninstall did not remove TaskMem runtime');
-    if (JSON.stringify(snapshot(auditedConfigs.slice(0, -1))) !== JSON.stringify(originalConfigurations)) fail('Uninstall did not restore user configuration exactly');
+    const restoredConfigurations = snapshot(auditedProviderConfigs);
+    const exactProviderBytesRestored = auditedProviderConfigs.every(path => (
+      readFileSync(path).equals(originalConfigurationBytes.get(path))
+    ));
+    if (JSON.stringify(restoredConfigurations) !== JSON.stringify(originalConfigurations)
+      || !exactProviderBytesRestored) {
+      fail('Uninstall did not restore the audited provider configuration bytes exactly');
+    }
+    const exactCodexHooksBytesRestored = readFileSync(codexHooks, 'utf8') === originalCodexHooks;
+    if (!exactCodexHooksBytesRestored) fail('Uninstall did not restore the original Codex hooks.json bytes');
     if (!existsSync(join(project, '.taskmem', 'READY'))) fail('Uninstall removed project memory');
     observeApproval('final');
     const approvalAudit = deriveApprovalAudit(approvalObservations);
@@ -265,12 +352,28 @@ function fullJourney(tarball) {
           before_native_approval: pending.integrations.hermes,
           before_ready: pending.ready,
           after_native_approval: healthy.integrations.hermes,
+          after_structural_health: healthy.integration_structural_health.hermes,
           after_ready: healthy.ready,
           approval_audit: approvalAudit,
         },
+        codex: {
+          hook_trust: healthy.integrations.codex,
+          structural_health: healthy.integration_structural_health.codex,
+          review_action: codexReviewAction,
+          hooks: {
+            unrelated_session_start_preserved: codexHooksSetupExact,
+            unrelated_stop_preserved: codexHooksSetupExact,
+            taskmem_handlers_exact: codexHooksSetupExact,
+            exact_original_bytes_restored: exactCodexHooksBytesRestored,
+          },
+        },
         doctor: healthy.ok,
+        doctor_ready: healthy.ready,
         uninstall: uninstall.uninstalled,
-        configuration_restored: true,
+        audited_provider_configuration: {
+          files: auditedProviderConfigLabels,
+          exact_original_bytes_restored: exactProviderBytesRestored,
+        },
       },
     };
   } finally {

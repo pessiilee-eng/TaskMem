@@ -12,6 +12,14 @@ const runtime = {
   projectParent: '/home/dev/projects',
 };
 
+function stableJson(value) {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
 test('registry exposes deterministic pure integration drivers', () => {
   assert.deepEqual(integrationDrivers.map(driver => driver.id), ['codex', 'claude_code', 'hermes']);
   for (const method of ['detect', 'planSetup', 'verify', 'planUninstall']) assert.equal(typeof codexIntegration[method], 'function');
@@ -43,38 +51,206 @@ test('provider defaults resolve real homes and detection accepts home or executa
   assert.deepEqual(detectIntegrations({ ...none, agents: 'hermes,codex' }).map(driver => driver.id), ['codex', 'hermes']);
 });
 
-test('Codex plans one managed policy block without writing provider state', () => {
+test('Codex plans policy and transactional hook ownership without writing provider state', () => {
   const fixture = readFileSync(new URL('../fixtures/integrations/codex/AGENTS.md', import.meta.url), 'utf8');
-  const plan = codexIntegration.planSetup({ ...runtime, codexHome: '/home/dev/.codex', files: { 'AGENTS.md': fixture } });
-  assert.deepEqual(plan.targets.map(target => ({ kind: target.kind, target: target.target, owner: target.owner })), [{
-    kind: 'markdown-block', target: '/home/dev/.codex/AGENTS.md', owner: 'taskmem-core-v3',
-  }]);
+  const unrelated = { matcher: 'user', hooks: [{ type: 'command', command: 'echo keep' }] };
+  const beforeHooks = `${JSON.stringify({ hooks: { SessionStart: [unrelated] }, user_setting: true }, null, 2)}\n`;
+  const plan = codexIntegration.planSetup({
+    ...runtime, codexHome: '/home/dev/.codex',
+    files: { 'AGENTS.md': fixture, 'hooks.json': beforeHooks },
+  });
+  assert.deepEqual(plan.targets.map(target => ({ kind: target.kind, target: target.target, owner: target.owner })), [
+    { kind: 'markdown-block', target: '/home/dev/.codex/AGENTS.md', owner: 'taskmem-core-v3' },
+    { kind: 'json-nested-array-entries', target: '/home/dev/.codex/hooks.json', owner: 'taskmem-codex-hooks' },
+  ]);
   assert.match(plan.targets[0].plan.after, /User rules/);
+  const hooks = JSON.parse(plan.targets[1].plan.after);
+  assert.deepEqual(hooks.hooks.SessionStart[0], unrelated);
+  assert.equal(hooks.user_setting, true);
+  assert.deepEqual(hooks.hooks.SessionStart[1], {
+    matcher: '',
+    hooks: [{
+      type: 'command',
+      command: 'bash "$HOME/.taskmem/adapters/codex-session-start.sh"',
+      timeout: 10,
+    }],
+  });
+  assert.deepEqual(hooks.hooks.Stop, [{
+    matcher: '',
+    hooks: [{
+      type: 'command',
+      command: 'bash "$HOME/.taskmem/adapters/codex-stop-check.sh"',
+      timeout: 10,
+    }],
+  }]);
+  assert.match(plan.provider_trust_notice, /provider/i);
   assert.equal(plan.writes, false);
   const override = codexIntegration.planSetup({ ...runtime, codexHome: '/home/dev/.codex', files: { 'AGENTS.md': '', 'AGENTS.override.md': 'Keep this\n' } });
   assert.equal(override.targets[0].target, '/home/dev/.codex/AGENTS.override.md');
+});
+
+test('Codex hooks adopt idempotently, reject malformed ownership, verify, and uninstall only owned entries', () => {
+  const before = `${JSON.stringify({
+    hooks: {
+      SessionStart: [{ matcher: 'user', hooks: [{ type: 'command', command: 'echo start' }] }],
+      Stop: [{ matcher: 'user', hooks: [{ type: 'command', command: 'echo stop' }] }],
+    },
+  }, null, 2)}\n`;
+  const created = codexIntegration.planSetup({
+    ...runtime, codexHome: '/home/dev/.codex', files: { 'AGENTS.md': '', 'hooks.json': before },
+  });
+  const after = created.targets[1].plan.after;
+  const adopted = codexIntegration.planSetup({
+    ...runtime, codexHome: '/home/dev/.codex',
+    files: { 'AGENTS.md': created.targets[0].plan.after, 'hooks.json': after },
+  });
+  assert.equal(adopted.targets[1].plan.action, 'adopt-managed-json-entries');
+  assert.equal(adopted.targets[1].plan.after, after);
+
+  const installedPlan = {
+    provider: created.provider,
+    targets: created.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })),
+  };
+  const files = { 'AGENTS.md': adopted.targets[0].plan.after, 'hooks.json': after };
+  const lifecycle = { ...runtime, codexHome: '/home/dev/.codex', files, installedPlan };
+  assert.equal(codexIntegration.verify(lifecycle).status, 'healthy');
+  const uninstall = codexIntegration.planUninstall(lifecycle);
+  assert.equal(uninstall.targets[1].plan.after, before);
+
+  assert.throws(
+    () => codexIntegration.planSetup({ ...runtime, files: { 'AGENTS.md': '', 'hooks.json': '{"hooks":' } }),
+    /Invalid JSON/i,
+  );
+  const ambiguous = JSON.stringify({
+    hooks: {
+      SessionStart: [
+        { matcher: '', hooks: [] },
+        { matcher: '', hooks: [] },
+      ],
+    },
+  });
+  assert.throws(
+    () => codexIntegration.planSetup({ ...runtime, files: { 'AGENTS.md': '', 'hooks.json': ambiguous } }),
+    /ambiguous/i,
+  );
+});
+
+test('Codex hook lifecycle rejects target, owner, locator, hash-chain, action-phase, and uninstall tampering', () => {
+  const setup = codexIntegration.planSetup({
+    ...runtime,
+    codexHome: '/home/dev/.codex',
+    files: { 'AGENTS.md': 'User rule\n', 'hooks.json': '{"user":true}' },
+  });
+  const installedPlan = {
+    provider: setup.provider,
+    targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })),
+  };
+  const lifecycle = {
+    ...runtime,
+    codexHome: '/home/dev/.codex',
+    files: {
+      'AGENTS.md': setup.targets[0].plan.after,
+      'hooks.json': setup.targets[1].plan.after,
+    },
+  };
+
+  const target = structuredClone(installedPlan);
+  target.targets[1].target = '/tmp/hooks.json';
+  assert.throws(() => codexIntegration.verify({ ...lifecycle, installedPlan: target }), /target provenance drifted/i);
+  assert.throws(() => codexIntegration.planUninstall({ ...lifecycle, installedPlan: target }), /target provenance drifted/i);
+
+  const mutations = [
+    plan => { plan.targets[1].owner = 'other-owner'; },
+    plan => { plan.targets[1].plan.locator.entries[0].locator.path = ['hooks', 'Other']; },
+    plan => { plan.targets[1].plan.locator.entries[0].after_sha256 = '0'.repeat(64); },
+    plan => { plan.targets[1].plan.locator.entries[0].action = 'adopt-managed-json-entry'; },
+    plan => { plan.targets[1].plan.uninstall_sha256 = '0'.repeat(64); },
+  ];
+  for (const mutate of mutations) {
+    const tampered = structuredClone(installedPlan);
+    mutate(tampered);
+    assert.equal(codexIntegration.verify({ ...lifecycle, installedPlan: tampered }).status, 'drifted');
+    assert.throws(
+      () => codexIntegration.planUninstall({ ...lifecycle, installedPlan: tampered }),
+      /provenance|locator|hash chain|action phase|uninstall outcome/i,
+    );
+  }
+});
+
+test('Codex hook lifecycle rejects coordinated provenance for a user-controlled command', () => {
+  const setup = codexIntegration.planSetup({
+    ...runtime,
+    codexHome: '/home/dev/.codex',
+    files: { 'AGENTS.md': '', 'hooks.json': '{}' },
+  });
+  const installedPlan = {
+    provider: setup.provider,
+    targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })),
+  };
+  const hooksTarget = installedPlan.targets[1];
+  const session = hooksTarget.plan.locator.entries[0];
+  const stop = hooksTarget.plan.locator.entries[1];
+  const expectedCommand = 'bash "$HOME/.taskmem/adapters/codex-session-start.sh"';
+  const userCommand = 'echo user-controlled-command';
+  const handler = { type: 'command', command: userCommand, timeout: 10 };
+  const currentHooks = JSON.parse(setup.targets[1].plan.after);
+  currentHooks.hooks.SessionStart[0].hooks[0] = handler;
+  const current = JSON.stringify(currentHooks);
+  const intermediate = JSON.stringify({
+    hooks: { SessionStart: [{ matcher: '', hooks: [handler] }] },
+  });
+  const delta = current.length - setup.targets[1].plan.after.length;
+  const encodedExpected = JSON.stringify(expectedCommand).slice(1, -1);
+  const encodedUser = JSON.stringify(userCommand).slice(1, -1);
+  session.locator.undo.fragment = session.locator.undo.fragment.replace(encodedExpected, encodedUser);
+  stop.locator.undo.offset += delta;
+  session.after_sha256 = sha256Text(intermediate);
+  stop.before_sha256 = session.after_sha256;
+  stop.uninstall_sha256 = stop.before_sha256;
+  const managed = sha256Text(stableJson(handler));
+  session.managed_sha256 = managed;
+  session.locator.managed_sha256 = managed;
+  const composite = sha256Text(`${managed}:${stop.managed_sha256}`);
+  hooksTarget.plan.managed_sha256 = composite;
+  hooksTarget.plan.locator.managed_sha256 = composite;
+  hooksTarget.plan.after_sha256 = sha256Text(current);
+  stop.after_sha256 = hooksTarget.plan.after_sha256;
+
+  const lifecycle = {
+    ...runtime,
+    codexHome: '/home/dev/.codex',
+    files: { 'AGENTS.md': setup.targets[0].plan.after, 'hooks.json': current },
+    installedPlan,
+  };
+  assert.equal(codexIntegration.verify(lifecycle).status, 'drifted');
+  assert.throws(() => codexIntegration.planUninstall(lifecycle), /handler.*provenance|managed.*provenance/i);
 });
 
 test('Codex verify and uninstall are provenance-bound lifecycle transitions', () => {
   const before = 'User rules\n';
   const setup = codexIntegration.planSetup({ ...runtime, codexHome: '/home/dev/.codex', files: { 'AGENTS.md': before } });
   const after = setup.targets[0].plan.after;
-  const verified = codexIntegration.verify({ ...runtime, codexHome: '/home/dev/.codex', files: { 'AGENTS.md': after }, installedPlan: setup });
+  const hooks = setup.targets[1].plan.after;
+  const verified = codexIntegration.verify({ ...runtime, codexHome: '/home/dev/.codex', files: { 'AGENTS.md': after, 'hooks.json': hooks }, installedPlan: setup });
   assert.equal(verified.status, 'healthy');
   assert.equal(verified.operation, 'verify');
   assert.equal(Object.hasOwn(verified, 'plan'), false);
 
-  const uninstall = codexIntegration.planUninstall({ ...runtime, codexHome: '/home/dev/.codex', files: { 'AGENTS.md': after }, installedPlan: setup });
+  const uninstall = codexIntegration.planUninstall({ ...runtime, codexHome: '/home/dev/.codex', files: { 'AGENTS.md': after, 'hooks.json': hooks }, installedPlan: setup });
   assert.equal(uninstall.operation, 'uninstall');
   assert.equal(uninstall.targets[0].plan.action, 'remove-managed-block');
   assert.equal(uninstall.targets[0].plan.after, before);
   assert.throws(() => codexIntegration.planUninstall({ ...runtime, files: { 'AGENTS.md': after } }), /provenance/);
-  assert.throws(() => codexIntegration.planUninstall({ ...runtime, files: { 'AGENTS.md': `${after}drift` }, installedPlan: setup }), /drift/);
+  assert.throws(() => codexIntegration.planUninstall({ ...runtime, files: { 'AGENTS.md': `${after}drift`, 'hooks.json': hooks }, installedPlan: setup }), /drift/);
 });
 
 test('Codex durable provenance redacts user text and uninstalls adopted content', () => {
   const created = codexIntegration.planSetup({ ...runtime, codexHome: '/home/dev/.codex', files: { 'AGENTS.md': '' } });
-  const adopted = codexIntegration.planSetup({ ...runtime, codexHome: '/home/dev/.codex', files: { 'AGENTS.md': created.targets[0].plan.after } });
+  const adopted = codexIntegration.planSetup({
+    ...runtime,
+    codexHome: '/home/dev/.codex',
+    files: { 'AGENTS.md': created.targets[0].plan.after, 'hooks.json': created.targets[1].plan.after },
+  });
   assert.equal(adopted.targets[0].plan.action, 'adopt-managed-block');
   assert.equal(Object.hasOwn(adopted.targets[0], 'previous'), false);
   const installedPlan = {
@@ -82,7 +258,7 @@ test('Codex durable provenance redacts user text and uninstalls adopted content'
     targets: adopted.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })),
   };
   assert.equal(JSON.stringify(installedPlan).includes(adopted.targets[0].plan.after), false);
-  const files = { 'AGENTS.md': adopted.targets[0].plan.after };
+  const files = { 'AGENTS.md': adopted.targets[0].plan.after, 'hooks.json': adopted.targets[1].plan.after };
   const lifecycle = { ...runtime, codexHome: '/home/dev/.codex', files, installedPlan };
   assert.equal(codexIntegration.verify(lifecycle).status, 'healthy');
   assert.equal(codexIntegration.planUninstall(lifecycle).targets[0].plan.after, '');
@@ -106,14 +282,18 @@ test('Codex legacy uninstall reconstructs the allowlisted shape from its ID only
   const installedPlan = { provider: 'codex', targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
   assert.equal(installedPlan.targets[0].plan.locator.legacy_label, label);
   assert.equal(JSON.stringify(installedPlan).includes('新项目初始化'), false);
-  const files = { 'AGENTS.md': setup.targets[0].plan.after };
+  const files = { 'AGENTS.md': setup.targets[0].plan.after, 'hooks.json': setup.targets[1].plan.after };
   assert.equal(codexIntegration.planUninstall({ ...runtime, files, installedPlan }).targets[0].plan.after, `${legacy}\n`);
 });
 
 test('Codex lifecycle rejects missing or tampered uninstall outcome provenance', () => {
   const setup = codexIntegration.planSetup({ ...runtime, codexHome: '/home/dev/.codex', files: { 'AGENTS.md': '' } });
   const installedPlan = { provider: setup.provider, targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
-  const lifecycle = { ...runtime, codexHome: '/home/dev/.codex', files: { 'AGENTS.md': setup.targets[0].plan.after } };
+  const lifecycle = {
+    ...runtime,
+    codexHome: '/home/dev/.codex',
+    files: { 'AGENTS.md': setup.targets[0].plan.after, 'hooks.json': setup.targets[1].plan.after },
+  };
   const missing = structuredClone(installedPlan);
   delete missing.targets[0].plan.uninstall_sha256;
   assert.throws(() => codexIntegration.verify({ ...lifecycle, installedPlan: missing }), /uninstall.*provenance/i);
@@ -127,7 +307,7 @@ test('Codex lifecycle rejects missing or tampered uninstall outcome provenance',
 
 test('Codex adopted lifecycle rejects coordinated locator and uninstall outcome tampering', () => {
   const initial = codexIntegration.planSetup({ ...runtime, files: { 'AGENTS.md': 'User rule\n' } });
-  const files = { 'AGENTS.md': initial.targets[0].plan.after };
+  const files = { 'AGENTS.md': initial.targets[0].plan.after, 'hooks.json': initial.targets[1].plan.after };
   const adopted = codexIntegration.planSetup({ ...runtime, files });
   const installedPlan = { provider: adopted.provider, targets: adopted.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
   installedPlan.targets[0].plan.locator.insertion = { prefix: 'User rule\n\n', suffix: '\n' };
@@ -140,7 +320,7 @@ test('Codex adopted lifecycle rejects coordinated locator and uninstall outcome 
 
 test('Codex lifecycle binds canonical target ownership and Markdown markers', () => {
   const initial = codexIntegration.planSetup({ ...runtime, files: { 'AGENTS.md': 'User rule\n' } });
-  const files = { 'AGENTS.md': initial.targets[0].plan.after };
+  const files = { 'AGENTS.md': initial.targets[0].plan.after, 'hooks.json': initial.targets[1].plan.after };
   const adopted = codexIntegration.planSetup({ ...runtime, files });
   const installedPlan = { provider: adopted.provider, targets: adopted.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
   const target = installedPlan.targets[0];
@@ -158,7 +338,7 @@ test('Codex lifecycle binds canonical target ownership and Markdown markers', ()
   target.plan.before_sha256 = sha256Text(current);
   target.plan.after_sha256 = sha256Text(current);
 
-  const lifecycle = { ...runtime, files: { 'AGENTS.md': current }, installedPlan };
+  const lifecycle = { ...runtime, files: { 'AGENTS.md': current, 'hooks.json': files['hooks.json'] }, installedPlan };
   assert.equal(codexIntegration.verify(lifecycle).status, 'drifted');
   assert.throws(() => codexIntegration.planUninstall(lifecycle), /owner|marker|provenance/i);
 });
@@ -181,15 +361,26 @@ test('Codex on-disk fixture matrix covers every setup and lifecycle boundary', (
       const legacy = legacyPolicyBlock(fixture.registry_label);
       assert.equal(codexIntegration.planSetup({ ...runtime, files: { 'AGENTS.md': legacy } }).targets[0].plan.action, 'replace-legacy-managed-block');
     } else if (fixture.name === 'adopt' || fixture.name === 'idempotence') {
-      const repeated = codexIntegration.planSetup({ ...runtime, files: { 'AGENTS.md': absent.targets[0].plan.after } });
+      const repeated = codexIntegration.planSetup({
+        ...runtime,
+        files: { 'AGENTS.md': absent.targets[0].plan.after, 'hooks.json': absent.targets[1].plan.after },
+      });
       assert.equal(repeated.targets[0].plan.action, 'adopt-managed-block');
       assert.equal(repeated.targets[0].plan.after, absent.targets[0].plan.after);
     } else if (fixture.name === 'verify') {
-      assert.equal(codexIntegration.verify({ ...runtime, files: { 'AGENTS.md': absent.targets[0].plan.after }, installedPlan }).status, fixture.status);
+      assert.equal(codexIntegration.verify({
+        ...runtime,
+        files: { 'AGENTS.md': absent.targets[0].plan.after, 'hooks.json': absent.targets[1].plan.after },
+        installedPlan,
+      }).status, fixture.status);
     } else if (fixture.name === 'uninstall') {
-      assert.equal(codexIntegration.planUninstall({ ...runtime, files: { 'AGENTS.md': absent.targets[0].plan.after }, installedPlan }).targets[0].plan.after, fixture.restores);
+      assert.equal(codexIntegration.planUninstall({
+        ...runtime,
+        files: { 'AGENTS.md': absent.targets[0].plan.after, 'hooks.json': absent.targets[1].plan.after },
+        installedPlan,
+      }).targets[0].plan.after, fixture.restores);
     } else if (fixture.name === 'drift') {
-      const files = { 'AGENTS.md': `${absent.targets[0].plan.after}drift` };
+      const files = { 'AGENTS.md': `${absent.targets[0].plan.after}drift`, 'hooks.json': absent.targets[1].plan.after };
       assert.equal(codexIntegration.verify({ ...runtime, files, installedPlan }).status, fixture.status);
       assert.throws(() => codexIntegration.planUninstall({ ...runtime, files, installedPlan }), /drift/);
     } else assert.fail(`unhandled Codex fixture row: ${fixture.name}`);

@@ -309,7 +309,7 @@ test('checksum verifier rejects extra entries, escaping names, symlinks, wrong b
   }
 });
 
-test('packed artifact verifier exercises the isolated public journey and preserves configuration', () => {
+test('packed artifact verifier exercises the isolated public journey and audits exact provider configuration restoration', () => {
   const temporary = mkdtempSync(join(tmpdir(), 'taskmem-packed-journey-'));
   try {
     const destination = join(temporary, 'dist');
@@ -328,7 +328,8 @@ test('packed artifact verifier exercises the isolated public journey and preserv
     assert.equal(verified.journey.hermes.before_native_approval, 'configured_pending_consent');
     assert.equal(verified.journey.hermes.before_ready, false);
     assert.equal(verified.journey.hermes.after_native_approval, 'healthy');
-    assert.equal(verified.journey.hermes.after_ready, true);
+    assert.equal(verified.journey.hermes.after_structural_health, 'healthy');
+    assert.equal(verified.journey.hermes.after_ready, false);
     assert.equal(verified.journey.hermes.approval_audit.taskmem_wrote_approval, false);
     assert.equal(verified.journey.hermes.approval_audit.native_helper_changed_approval, true);
     assert.deepEqual(verified.journey.hermes.approval_audit.taskmem_mutations, []);
@@ -339,9 +340,30 @@ test('packed artifact verifier exercises the isolated public journey and preserv
       'before_healthy_doctor', 'after_healthy_doctor',
       'before_uninstall', 'after_uninstall', 'final',
     ]);
+    assert.equal(verified.journey.codex.hook_trust, 'configured_provider_trust_unverified');
+    assert.equal(verified.journey.codex.structural_health, 'healthy');
+    assert.match(verified.journey.codex.review_action, /Codex.*\/hooks/i);
+    assert.deepEqual(verified.journey.codex.hooks, {
+      unrelated_session_start_preserved: true,
+      unrelated_stop_preserved: true,
+      taskmem_handlers_exact: true,
+      exact_original_bytes_restored: true,
+    });
     assert.equal(verified.journey.doctor, true);
+    assert.equal(verified.journey.doctor_ready, false);
     assert.equal(verified.journey.uninstall, true);
-    assert.equal(verified.journey.configuration_restored, true);
+    assert.deepEqual(verified.journey.audited_provider_configuration, {
+      files: [
+        'codex/AGENTS.md',
+        'codex/hooks.json',
+        'claude/CLAUDE.md',
+        'claude/settings.json',
+        'hermes/SOUL.md',
+        'hermes/config.yaml',
+      ],
+      exact_original_bytes_restored: true,
+    });
+    assert.equal(Object.hasOwn(verified.journey, 'configuration_restored'), false);
     assert.equal(verified.privacy.violations.length, 0);
   } finally {
     rmSync(temporary, { recursive: true, force: true });

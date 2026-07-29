@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { initializeProject } from '../lib/core.mjs';
+import { initializeProject, resumeProject } from '../lib/core.mjs';
 
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -50,6 +50,114 @@ test('Claude shell hooks are stable two-line launchers for adjacent Node entrypo
     const wrapper = readFileSync(join(packageRoot, 'adapters', `${name}.sh`), 'utf8');
     assert.equal(wrapper, `#!/bin/sh\nexec /usr/bin/env node "\${0%.sh}.mjs"\n`);
     assert.equal(existsSync(join(packageRoot, 'adapters', `${name}.mjs`)), true);
+  }
+});
+
+test('Codex shell hooks are stable two-line launchers for adjacent Node entrypoints', () => {
+  for (const name of ['codex-session-start', 'codex-stop-check']) {
+    const wrapper = readFileSync(join(packageRoot, 'adapters', `${name}.sh`), 'utf8');
+    assert.equal(wrapper, `#!/bin/sh\nexec /usr/bin/env node "\${0%.sh}.mjs"\n`);
+    assert.equal(existsSync(join(packageRoot, 'adapters', `${name}.mjs`)), true);
+  }
+});
+
+test('SessionStart prefers payload cwd and emits provider-native Codex JSON', () => {
+  const claudeProject = project('Claude Payload Project', 'claude_code');
+  const codexProject = project('Codex Payload Project', 'codex');
+  try {
+    const runtime = portableRuntime(claudeProject.parent);
+    const claude = shell(runtime, 'claude-session-start', {
+      cwd: claudeProject.parent,
+      env: { CLAUDE_PROJECT_DIR: codexProject.root },
+      input: JSON.stringify({ cwd: claudeProject.root, hook_event_name: 'SessionStart', source: 'startup' }),
+    });
+    assert.equal(claude.status, 0, claude.stderr || claude.stdout);
+    assert.equal(JSON.parse(claude.stdout).facts.project_name, 'Claude Payload Project');
+
+    const codex = shell(runtime, 'codex-session-start', {
+      cwd: claudeProject.parent,
+      env: { CODEX_PROJECT_DIR: claudeProject.root },
+      input: JSON.stringify({ cwd: codexProject.root, hook_event_name: 'SessionStart', source: 'startup' }),
+    });
+    assert.equal(codex.status, 0, codex.stderr || codex.stdout);
+    assert.equal(codex.stderr, '');
+    const response = JSON.parse(codex.stdout);
+    assert.deepEqual(Object.keys(response), ['hookSpecificOutput']);
+    assert.equal(response.hookSpecificOutput.hookEventName, 'SessionStart');
+    const envelope = JSON.parse(response.hookSpecificOutput.additionalContext);
+    assert.equal(envelope.kind, 'taskmem.recovery');
+    assert.equal(envelope.facts.project_name, 'Codex Payload Project');
+
+    const mismatched = shell(runtime, 'codex-session-start', {
+      cwd: claudeProject.parent,
+      input: JSON.stringify({ cwd: claudeProject.root, hook_event_name: 'SessionStart', source: 'startup' }),
+    });
+    assert.equal(mismatched.status, 0, mismatched.stderr || mismatched.stdout);
+    assert.equal(mismatched.stdout, '');
+    assert.equal(mismatched.stderr, '');
+  } finally {
+    claudeProject.cleanup();
+    codexProject.cleanup();
+  }
+});
+
+test('Stop hooks use payload cwd, enforce controller ownership, and print exact checkpoint CAS commands', () => {
+  const codexProject = project('Codex Stop Project', 'codex');
+  const claudeProject = project('Claude Stop Project', 'claude_code');
+  try {
+    const runtime = portableRuntime(codexProject.parent);
+    for (const fx of [codexProject, claudeProject]) {
+      const changed = join(fx.root, 'newer file.txt');
+      writeFileSync(changed, 'changed\n');
+      const future = new Date(Date.now() + 5_000);
+      utimesSync(changed, future, future);
+    }
+
+    const codex = shell(runtime, 'codex-stop-check', {
+      cwd: codexProject.parent,
+      env: { CODEX_PROJECT_DIR: claudeProject.root },
+      input: JSON.stringify({ cwd: codexProject.root, stop_hook_active: false }),
+    });
+    assert.equal(codex.status, 0, codex.stderr || codex.stdout);
+    assert.equal(codex.stderr, '');
+    const codexResponse = JSON.parse(codex.stdout);
+    const codexFacts = resumeProject(codexProject.root);
+    assert.equal(codexResponse.decision, 'block');
+    assert.match(codexResponse.reason, /newer file\.txt/);
+    assert.match(codexResponse.reason, new RegExp(`--root '${realpathSync(codexProject.root).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'`));
+    assert.match(codexResponse.reason, new RegExp(`--held '${codexFacts.updated_at.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'`));
+    assert.match(codexResponse.reason, /--reason '<checkpoint reason>' --agent codex --json/);
+
+    const claude = shell(runtime, 'claude-stop-check', {
+      cwd: claudeProject.parent,
+      env: { CLAUDE_PROJECT_DIR: codexProject.root },
+      input: JSON.stringify({ cwd: claudeProject.root, stop_hook_active: false }),
+    });
+    assert.equal(claude.status, 0, claude.stderr || claude.stdout);
+    assert.equal(claude.stderr, '');
+    const claudeResponse = JSON.parse(claude.stdout);
+    const claudeFacts = resumeProject(claudeProject.root);
+    assert.equal(claudeResponse.decision, 'block');
+    assert.match(claudeResponse.reason, new RegExp(`--root '${realpathSync(claudeProject.root).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'`));
+    assert.match(claudeResponse.reason, new RegExp(`--held '${claudeFacts.updated_at.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'`));
+    assert.match(claudeResponse.reason, /--reason '<checkpoint reason>' --agent claude_code --json/);
+
+    const wrongController = shell(runtime, 'codex-stop-check', {
+      cwd: codexProject.parent,
+      input: JSON.stringify({ cwd: claudeProject.root, stop_hook_active: false }),
+    });
+    assert.equal(wrongController.status, 0, wrongController.stderr || wrongController.stdout);
+    assert.equal(wrongController.stdout, '');
+
+    const guarded = shell(runtime, 'codex-stop-check', {
+      cwd: codexProject.parent,
+      input: JSON.stringify({ cwd: codexProject.root, stop_hook_active: true }),
+    });
+    assert.equal(guarded.status, 0, guarded.stderr || guarded.stdout);
+    assert.equal(guarded.stdout, '');
+  } finally {
+    codexProject.cleanup();
+    claudeProject.cleanup();
   }
 });
 

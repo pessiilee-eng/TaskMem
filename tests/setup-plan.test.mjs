@@ -41,6 +41,11 @@ test('setup plan has the frozen deterministic envelope and redacts configuration
     assert.match(first.plan_sha256, /^sha256:[a-f0-9]{64}$/);
     assert.deepEqual(first.integrations, ['codex']);
     assert.equal(first.requires_confirmation, true);
+    assert.equal(first.operations.some(operation => operation.path === join(realpathSync(fx.home), '.codex', 'hooks.json')), true);
+    assert.match(
+      first.operations.find(operation => operation.id === 'codex:1').managed_region,
+      /hook trust.*unverified.*\/hooks/i,
+    );
     assert.equal(JSON.stringify(first).includes('private user rule'), false);
     for (const operation of first.operations) {
       assert.equal(typeof operation.precondition_sha256, 'string');

@@ -60,6 +60,13 @@ test('package metadata is public, Apache-2.0, explicit, and inert on npm install
   }
   assert.equal(existsSync(join(candidate, 'LICENSE')), true);
   assert.equal(existsSync(join(candidate, '.gitignore')), true);
+  for (const name of ['codex-session-start', 'codex-stop-check']) {
+    assert.equal(
+      readFileSync(join(candidate, 'adapters', `${name}.sh`), 'utf8'),
+      `#!/bin/sh\nexec /usr/bin/env node "\${0%.sh}.mjs"\n`,
+    );
+    assert.equal(existsSync(join(candidate, 'adapters', `${name}.mjs`)), true);
+  }
   assert.equal(packageLock.name, 'taskmem');
   assert.equal(packageLock.version, '0.1.0');
   assert.deepEqual(Object.keys(packageLock.packages), ['']);
