@@ -10,6 +10,7 @@ import {
   createCiCellEvidence,
   createSyscallEvidence,
   localTarballSpec,
+  npmCliPath,
 } from '../scripts/write-ci-cell-evidence.mjs';
 
 const commit = 'a'.repeat(40);
@@ -72,6 +73,11 @@ function aggregate(cells = completeCells(), overrides = {}) {
 test('Windows local install uses an absolute file URL independent of npm prefix cwd', () => {
   const relative = 'downloads/release/taskmem-0.1.0.tgz';
   assert.equal(localTarballSpec(relative), pathToFileURL(resolve(relative)).href);
+});
+
+test('Windows local install requires the npm CLI path injected by npm exec', () => {
+  assert.equal(npmCliPath({ npm_execpath: '/opt/npm/bin/npm-cli.js' }), '/opt/npm/bin/npm-cli.js');
+  assert.throws(() => npmCliPath({}), /npm_execpath/i);
 });
 
 test('cell writer emits the canonical supported-cell contract', () => {

@@ -531,6 +531,7 @@ test('release workflow builds once and fans out the exact artifact into seven ag
     'the downloaded checksum must be verified before the Linux Node 24 syscall verifier',
   );
   assert.match(source, /windows-latest/);
+  assert.match(source, /npm exec -- node scripts\/write-ci-cell-evidence\.mjs/);
 });
 
 test('later publishing is manual protected OIDC staging only', () => {

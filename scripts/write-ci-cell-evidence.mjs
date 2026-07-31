@@ -106,6 +106,13 @@ export function localTarballSpec(path) {
   return pathToFileURL(resolve(path)).href;
 }
 
+export function npmCliPath(env = process.env) {
+  if (typeof env.npm_execpath !== 'string' || !env.npm_execpath.trim()) {
+    fail('npm_execpath is required for the Windows local tarball install');
+  }
+  return resolve(env.npm_execpath);
+}
+
 export function createSyscallEvidence(report, { command } = {}) {
   if (!report || typeof report !== 'object' || Array.isArray(report)) {
     fail('Linux Node 24 syscall result is required; strace may be missing');
@@ -188,9 +195,11 @@ function runWindows(options) {
       'install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', prefix,
       localTarballSpec(options.tarball),
     ];
-    const install = run('npm', installArgs, { env });
+    const npmCli = npmCliPath(env);
+    regular(npmCli, 'npm CLI');
+    const install = run(process.execPath, [npmCli, ...installArgs], { env });
     if (install.status !== 0) {
-      fail(`Windows local tarball install failed: ${install.stderr || install.stdout || `status ${install.status}`}`);
+      fail(`Windows local tarball install failed: ${install.error?.message || install.stderr || install.stdout || `status ${install.status}`}`);
     }
     const cli = join(prefix, 'node_modules', 'taskmem', 'bin', 'taskmem.mjs');
     const setupArgs = [cli, 'setup', '--agents', 'codex', '--project-parent', join(home, 'projects'), '--dry-run', '--json'];
@@ -200,7 +209,7 @@ function runWindows(options) {
     return {
       commands: [
         commandResult('checksum', [process.execPath, ...checksumArgs].join(' '), checksum),
-        commandResult('install', ['npm', ...installArgs].join(' '), install),
+        commandResult('install', [process.execPath, npmCli, ...installArgs].join(' '), install),
         commandResult('setup_refusal', [process.execPath, ...setupArgs].join(' '), refusal, refused),
       ],
     };

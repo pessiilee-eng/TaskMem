@@ -103,7 +103,7 @@ jobs:
       - name: Verify inert install and explicit non-mutating refusal
         shell: pwsh
         run: >-
-          node scripts/write-ci-cell-evidence.mjs
+          npm exec -- node scripts/write-ci-cell-evidence.mjs
           --commit "${{ github.sha }}"
           --manifest downloads/release/taskmem-0.1.0.manifest.json
           --tarball downloads/release/taskmem-0.1.0.tgz
