@@ -461,6 +461,10 @@ test('package exposes stable artifact and demo verification scripts without rais
     'node tests/run.mjs && node --test tests/*.test.mjs tests/integrations/*.test.mjs',
   );
   assert.equal(
+    packageJson.scripts['test:source'],
+    'node tests/run.mjs && node scripts/run-source-tests.mjs',
+  );
+  assert.equal(
     packageJson.scripts['test:artifact'],
     'node scripts/build-release-artifact.mjs && node scripts/check-runtime-policy.mjs dist/taskmem-0.1.0.tgz && node scripts/verify-packed-artifact.mjs dist/taskmem-0.1.0.tgz',
   );
@@ -468,6 +472,15 @@ test('package exposes stable artifact and demo verification scripts without rais
     packageJson.scripts['test:demos'],
     'node scripts/generate-demos.mjs --tarball dist/taskmem-0.1.0.tgz --check',
   );
+});
+
+test('source-only test runner excludes exactly the frozen release prerequisites', async () => {
+  const { SOURCE_TEST_EXCLUSIONS } = await import('../scripts/run-source-tests.mjs');
+  assert.deepEqual(SOURCE_TEST_EXCLUSIONS, [
+    'demo-generation.test.mjs',
+    'packed-artifact.test.mjs',
+    'readiness.test.mjs',
+  ]);
 });
 
 test('fast CI uses minimum permissions, the exact source matrix, and an isolated Windows refusal job', () => {
@@ -479,10 +492,12 @@ test('fast CI uses minimum permissions, the exact source matrix, and an isolated
   assert.match(source, /os:\s*\[ubuntu-latest, macos-latest\]/);
   assert.match(source, /node:\s*\[20, 22, 24\]/);
   assert.match(source, /npm ci --ignore-scripts/);
-  assert.match(source, /npm test/);
+  assert.match(source, /npm run test:source/);
   assert.match(source, /windows-latest/);
   assert.match(source, /setup.*--dry-run.*--json/i);
   assert.match(source, /non-mutating|must not mutate/i);
+  const windowsJob = source.slice(source.indexOf('windows_refusal:'));
+  assert.match(windowsJob, /\n\s+exit 0\s*$/);
 });
 
 test('release workflow builds once and fans out the exact artifact into seven aggregated cells', () => {

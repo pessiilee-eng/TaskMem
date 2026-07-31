@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci --ignore-scripts
-      - run: npm test
+      - run: npm run test:source
 
   windows_refusal:
     name: Windows Node 20 explicit refusal
@@ -49,3 +49,4 @@ jobs:
           if ($status -eq 0) { throw "Windows setup unexpectedly succeeded" }
           if (($output -join "`n") -notmatch "Windows is not supported") { throw "Windows refusal was not explicit" }
           if (Compare-Object $before $after) { throw "Windows setup refusal must not mutate HOME" }
+          exit 0
