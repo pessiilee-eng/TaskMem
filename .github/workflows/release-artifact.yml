@@ -22,7 +22,7 @@ jobs:
           node-version: 24.15.0
       - run: npm install -g npm@11.12.1
       - run: npm ci --ignore-scripts
-      - run: npm test
+      - run: npm run test:source
       - id: artifact
         name: Build the only release tarball
         run: node scripts/build-release-artifact.mjs --github-output "$GITHUB_OUTPUT"

@@ -7,7 +7,7 @@
   <circle cx="68" cy="68" r="7" fill="#FF7B72"/>
   <circle cx="92" cy="68" r="7" fill="#D29922"/>
   <circle cx="116" cy="68" r="7" fill="#7EE787"/>
-  <text x="82" y="120" fill="#79C0FF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" letter-spacing="1.6">PACKED ARTIFACT  SHA-256 793df4eb279c0f72…</text>
+  <text x="82" y="120" fill="#79C0FF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" letter-spacing="1.6">PACKED ARTIFACT  SHA-256 175bebac02a65e82…</text>
   <text x="82" y="158" fill="#F5F7FA" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="28" font-weight="700">Sequential collaboration with one writer</text>
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
   <text x="82" y="190" fill="#7EE787" font-size="20">codex        ✓ checkpoint: controller=codex</text>

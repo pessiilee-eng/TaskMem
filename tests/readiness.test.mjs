@@ -33,7 +33,11 @@ const artifactSha = 'b'.repeat(64);
 const repository = 'https://github.com/pessiilee-eng/TaskMem';
 const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const sourceRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const frozenPath = '/Users/pessi/.nvm/versions/node/v24.15.0/bin:/usr/bin:/bin';
+const npmLookup = spawnSync('sh', ['-c', 'command -v npm'], { encoding: 'utf8' });
+assert.equal(npmLookup.status, 0, npmLookup.stderr || 'npm is required for readiness tests');
+const realNpm = npmLookup.stdout.trim();
+assert.ok(realNpm.startsWith('/'), `npm must resolve to an absolute executable path: ${realNpm}`);
+const frozenPath = `${dirname(realNpm)}:/usr/bin:/bin`;
 
 function runChecked(command, args, options) {
   const result = spawnSync(command, args, {
@@ -69,7 +73,7 @@ function createRehearsalFixture() {
     'if [ "$1" = "pack" ] && [ -n "$TASKMEM_TEST_TRANSIENT_PACK_PATH" ]; then',
     '  git show "HEAD:$TASKMEM_TEST_TRANSIENT_PACK_PATH" > "$TASKMEM_TEST_TRANSIENT_BACKUP"',
     '  printf "\\n%s\\n" "$TASKMEM_TEST_TRANSIENT_MARKER" >> "$TASKMEM_TEST_TRANSIENT_PACK_PATH"',
-    '  /Users/pessi/.nvm/versions/node/v24.15.0/bin/npm "$@"',
+    '  "$TASKMEM_TEST_REAL_NPM" "$@"',
     '  taskmem_pack_status=$?',
     '  cp "$TASKMEM_TEST_TRANSIENT_BACKUP" "$TASKMEM_TEST_TRANSIENT_PACK_PATH"',
     '  exit "$taskmem_pack_status"',
@@ -77,7 +81,7 @@ function createRehearsalFixture() {
     'if [ "$1" = "pack" ] && [ -n "$TASKMEM_TEST_TRANSIENT_REMOVE_PATH" ]; then',
     '  git show "HEAD:$TASKMEM_TEST_TRANSIENT_REMOVE_PATH" > "$TASKMEM_TEST_TRANSIENT_REMOVE_BACKUP"',
     '  rm "$TASKMEM_TEST_TRANSIENT_REMOVE_PATH"',
-    '  /Users/pessi/.nvm/versions/node/v24.15.0/bin/npm "$@"',
+    '  "$TASKMEM_TEST_REAL_NPM" "$@"',
     '  taskmem_pack_status=$?',
     '  cp "$TASKMEM_TEST_TRANSIENT_REMOVE_BACKUP" "$TASKMEM_TEST_TRANSIENT_REMOVE_PATH"',
     '  if [ -n "$TASKMEM_TEST_TRANSIENT_REMOVE_MODE" ]; then',
@@ -87,12 +91,12 @@ function createRehearsalFixture() {
     'fi',
     'if [ "$1" = "pack" ] && [ -n "$TASKMEM_TEST_TRANSIENT_MODE_PATH" ]; then',
     '  chmod 0644 "$TASKMEM_TEST_TRANSIENT_MODE_PATH"',
-    '  /Users/pessi/.nvm/versions/node/v24.15.0/bin/npm "$@"',
+    '  "$TASKMEM_TEST_REAL_NPM" "$@"',
     '  taskmem_pack_status=$?',
     '  chmod 0755 "$TASKMEM_TEST_TRANSIENT_MODE_PATH"',
     '  exit "$taskmem_pack_status"',
     'fi',
-    'exec /Users/pessi/.nvm/versions/node/v24.15.0/bin/npm "$@"',
+    'exec "$TASKMEM_TEST_REAL_NPM" "$@"',
     '',
   ].join('\n'), { mode: 0o700 });
   chmodSync(npm, 0o700);
@@ -104,7 +108,7 @@ function createRehearsalFixture() {
   return {
     base,
     checkout,
-    env: { ...process.env, PATH: `${fakeBin}:${frozenPath}` },
+    env: { ...process.env, PATH: `${fakeBin}:${frozenPath}`, TASKMEM_TEST_REAL_NPM: realNpm },
     cleanup: () => rmSync(base, { recursive: true, force: true }),
   };
 }

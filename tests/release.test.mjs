@@ -50,7 +50,7 @@ test('package metadata is public, Apache-2.0, explicit, and inert on npm install
   assert.equal(packageJson.bin.taskmem, './bin/taskmem.mjs');
   assert.equal(
     packageJson.scripts.test,
-    'node tests/run.mjs && node --test tests/*.test.mjs tests/integrations/*.test.mjs',
+    'node scripts/build-release-artifact.mjs && node tests/run.mjs && node --test tests/*.test.mjs tests/integrations/*.test.mjs',
   );
   for (const dependencyField of ['dependencies', 'peerDependencies', 'optionalDependencies', 'bundledDependencies', 'bundleDependencies']) {
     assert.equal(packageJson[dependencyField], undefined, `${dependencyField} must be absent`);
@@ -458,7 +458,7 @@ test('package exposes stable artifact and demo verification scripts without rais
   assert.deepEqual(packageJson.engines, { node: '>=20' });
   assert.equal(
     packageJson.scripts.test,
-    'node tests/run.mjs && node --test tests/*.test.mjs tests/integrations/*.test.mjs',
+    'node scripts/build-release-artifact.mjs && node tests/run.mjs && node --test tests/*.test.mjs tests/integrations/*.test.mjs',
   );
   assert.equal(
     packageJson.scripts['test:source'],
@@ -512,6 +512,8 @@ test('release workflow builds once and fans out the exact artifact into seven ag
   assert.doesNotMatch(source, /cache:/);
   assert.doesNotMatch(source, /archive:\s*false/);
   assert.doesNotMatch(source, /NODE_AUTH_TOKEN|NPM_TOKEN|npm publish/);
+  assert.match(source, /npm run test:source/);
+  assert.doesNotMatch(source, /npm test/);
   assert.equal((source.match(/npm pack/g) || []).length, 0, 'workflow must use the one pack inside build-release-artifact');
   assert.equal((source.match(/build-release-artifact\.mjs/g) || []).length, 1);
   assert.match(source, /os:\s*\[ubuntu-latest, macos-latest\]/);

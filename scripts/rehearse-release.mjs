@@ -65,7 +65,7 @@ const CANONICAL_PACKAGE_BIN = Object.freeze({
   'taskmem-handoff': './bin/taskmem-handoff.mjs',
 });
 const CANONICAL_PACKAGE_SCRIPTS = Object.freeze({
-  test: 'node tests/run.mjs && node --test tests/*.test.mjs tests/integrations/*.test.mjs',
+  test: 'node scripts/build-release-artifact.mjs && node tests/run.mjs && node --test tests/*.test.mjs tests/integrations/*.test.mjs',
   'test:source': 'node tests/run.mjs && node scripts/run-source-tests.mjs',
   'test:privacy': 'node --test tests/release.test.mjs',
   'test:artifact': 'node scripts/build-release-artifact.mjs && node scripts/check-runtime-policy.mjs dist/taskmem-0.1.0.tgz && node scripts/verify-packed-artifact.mjs dist/taskmem-0.1.0.tgz',
