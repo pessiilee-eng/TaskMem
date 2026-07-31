@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   aggregateCiEvidence,
   expectedCellIdentities,
@@ -7,6 +9,7 @@ import {
 import {
   createCiCellEvidence,
   createSyscallEvidence,
+  localTarballSpec,
 } from '../scripts/write-ci-cell-evidence.mjs';
 
 const commit = 'a'.repeat(40);
@@ -65,6 +68,11 @@ function aggregate(cells = completeCells(), overrides = {}) {
     ...overrides,
   });
 }
+
+test('Windows local install uses an absolute file URL independent of npm prefix cwd', () => {
+  const relative = 'downloads/release/taskmem-0.1.0.tgz';
+  assert.equal(localTarballSpec(relative), pathToFileURL(resolve(relative)).href);
+});
 
 test('cell writer emits the canonical supported-cell contract', () => {
   assert.deepEqual(Object.keys(cell('macos', 20)), [

@@ -6,7 +6,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const CELL_KEYS = ['kind', 'version', 'commit', 'artifact_sha256', 'os', 'node', 'expectation', 'commands', 'syscall', 'passed'];
 const INPUT_KEYS = ['commit', 'artifact_sha256', 'os', 'node', 'expectation', 'commands', 'syscall'];
@@ -102,6 +102,10 @@ function commandResult(name, command, result, pass = result.status === 0) {
   return { name, command, status: result.status ?? 1, passed: pass };
 }
 
+export function localTarballSpec(path) {
+  return pathToFileURL(resolve(path)).href;
+}
+
 export function createSyscallEvidence(report, { command } = {}) {
   if (!report || typeof report !== 'object' || Array.isArray(report)) {
     fail('Linux Node 24 syscall result is required; strace may be missing');
@@ -180,8 +184,14 @@ function runWindows(options) {
     const env = { ...process.env, HOME: home, USERPROFILE: home, TASKMEM_HOME: join(home, '.taskmem'), npm_config_cache: cache };
     const checksumArgs = ['scripts/verify-checksum.mjs', options.checksum];
     const checksum = run(process.execPath, checksumArgs, { env });
-    const installArgs = ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', prefix, options.tarball];
+    const installArgs = [
+      'install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', prefix,
+      localTarballSpec(options.tarball),
+    ];
     const install = run('npm', installArgs, { env });
+    if (install.status !== 0) {
+      fail(`Windows local tarball install failed: ${install.stderr || install.stdout || `status ${install.status}`}`);
+    }
     const cli = join(prefix, 'node_modules', 'taskmem', 'bin', 'taskmem.mjs');
     const setupArgs = [cli, 'setup', '--agents', 'codex', '--project-parent', join(home, 'projects'), '--dry-run', '--json'];
     const refusal = run(process.execPath, setupArgs, { env });
