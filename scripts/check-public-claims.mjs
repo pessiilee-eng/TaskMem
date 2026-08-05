@@ -30,6 +30,11 @@ const requiredLaunchDocuments = [
   'docs/launch/retro-template.md',
   'docs/launch/human-delivery.md',
 ];
+const requiredEntryDocuments = [
+  'README.zh-CN.md',
+  'docs/git-and-sync.md',
+  'docs/platform-compatibility.md',
+];
 const entryChecklist = [
   'private repository creation has separate authorization and private-visibility readback',
   'private first push has separate authorization and commit readback',
@@ -609,9 +614,11 @@ function main() {
   const root = repositoryRoot(parseRoot(process.argv.slice(2)));
   const readmePath = requiredFile(root, 'README.md');
   for (const path of requiredLaunchDocuments) requiredFile(root, path);
+  const entryDocuments = requiredEntryDocuments.map(path => requiredFile(root, path));
 
   const publicMarkdown = [
     readmePath,
+    ...entryDocuments,
     ...filesUnder(root, 'docs/launch', (path) => extname(path) === '.md'),
     ...filesUnder(root, 'docs/release', (path) => extname(path) === '.md'),
   ];
@@ -634,8 +641,8 @@ function main() {
 
   const readme = read(readmePath);
   const earnedStarSentences = occurrences(readme, earnedStarSentence);
-  if (earnedStarSentences !== 2) {
-    fail(`README must contain exactly two earned-star sentences; found ${earnedStarSentences}`);
+  if (earnedStarSentences !== 1) {
+    fail(`README must contain exactly one earned-star sentence; found ${earnedStarSentences}`);
   }
 
   const scopedNamespace = publicCopies.find(({ text }) => text

@@ -6,7 +6,7 @@ import { policyBlock } from '../lib/integrations/policy.mjs';
 
 test('canonical policy renderer carries every immutable TaskMem semantic clause', () => {
   assert.deepEqual(SEMANTIC_CLAUSE_IDS, [
-    'runtime-authority', 'new-project-confirmation', 'new-project-location', 'activation-proof', 'resume-order',
+    'runtime-authority', 'first-use-activation', 'new-project-confirmation', 'new-project-location', 'activation-proof', 'resume-order',
     'continue-from-readback', 'compatibility', 'controller-write', 'checkpoint-cas', 'checkpoint-timing',
     'cross-workspace-gate', 'untrusted-recovery', 'session-boundary',
   ]);
@@ -33,12 +33,19 @@ test('canonical clauses spell out the complete activation, ownership, and handof
 
   assert.deepEqual([...AGENT_MODES], ['single', 'multi-light', 'multi-heavy', 'ultracode']);
   assert.deepEqual([...CONTROLLERS], ['codex', 'claude_code', 'hermes']);
+  assert.match(clause('first-use-activation'), /no \.taskmem\/READY.*never initialize.*silently/i);
+  assert.match(clause('first-use-activation'), /启用 TaskMem.*Enable TaskMem/);
+  assert.match(clause('first-use-activation'), /canonical current project root.*infer project name.*goal.*stage.*next step/i);
+  assert.match(clause('first-use-activation'), /agent_mode to single.*current adapter's recommended identity.*claude_code in this rendering/i);
+  assert.match(clause('first-use-activation'), /ask only for facts.*complete activation proposal once.*one confirmation/i);
+  assert.match(clause('first-use-activation'), /decline.*session/i);
   assert.match(clause('new-project-confirmation'), /single\|multi-light\|multi-heavy\|ultracode/);
   assert.match(clause('new-project-confirmation'), /codex\|claude_code\|hermes/);
   assert.match(clause('new-project-confirmation'), /\/home\/dev\/projects/);
   assert.match(clause('activation-proof'), /project name.*goal.*agent_mode.*controller.*stage.*next step.*source-session/i);
   assert.match(clause('activation-proof'), /\.taskmem\/READY.*validate.*adapter readback/i);
   assert.match(clause('activation-proof'), /partial.*incomplete/i);
+  assert.match(clause('continue-from-readback'), /继续 or Continue.*verified project goal/i);
   assert.match(clause('controller-write'), /explicit.*CAS.*controller transfer/i);
   assert.match(clause('cross-workspace-gate'), /handoff_complete.*active_task.*active_task_facts.*stage.*next step/i);
   assert.match(clause('cross-workspace-gate'), /exact write permission.*交接未完成/i);
@@ -100,7 +107,8 @@ test('known installed policy blocks have exact digest and semantic-superset meta
     '42e963c8526d9c2a775f6daa6d11a2e180bb4c60e96db88bd714f19ac8c2c79d',
     '185ee2ecf5485c8b52180368e088504fa4139a43601872f68c5a0c6b666ba13d',
   ]);
-  for (const entry of registry.blocks) assert.deepEqual(entry.semantic_clause_ids, SEMANTIC_CLAUSE_IDS);
+  const legacyClauseIds = SEMANTIC_CLAUSE_IDS.filter(id => id !== 'first-use-activation');
+  for (const entry of registry.blocks) assert.deepEqual(entry.semantic_clause_ids, legacyClauseIds);
 });
 
 test('repository protocol is the canonical core policy rendering', () => {

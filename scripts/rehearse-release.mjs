@@ -26,6 +26,8 @@ export const READINESS_VERSION = 1;
 export const RELEASE_PACKAGE = 'taskmem';
 export const RELEASE_VERSION = '0.1.0';
 export const FINAL_REPOSITORY = 'https://github.com/pessiilee-eng/TaskMem';
+export const RELEASE_NODE_VERSION = '24.15.0';
+export const RELEASE_NPM_VERSION = '11.12.1';
 
 const CANONICAL_PACKAGE_KEYS = Object.freeze([
   'name',
@@ -65,7 +67,7 @@ const CANONICAL_PACKAGE_BIN = Object.freeze({
   'taskmem-handoff': './bin/taskmem-handoff.mjs',
 });
 const CANONICAL_PACKAGE_SCRIPTS = Object.freeze({
-  test: 'node scripts/build-release-artifact.mjs && node tests/run.mjs && node --test tests/*.test.mjs tests/integrations/*.test.mjs',
+  test: 'npm run test:source',
   'test:source': 'node tests/run.mjs && node scripts/run-source-tests.mjs',
   'test:privacy': 'node --test tests/release.test.mjs',
   'test:artifact': 'node scripts/build-release-artifact.mjs && node scripts/check-runtime-policy.mjs dist/taskmem-0.1.0.tgz && node scripts/verify-packed-artifact.mjs dist/taskmem-0.1.0.tgz',
@@ -245,7 +247,7 @@ function validatePackageMetadata(value) {
   requireCanonical(value.license, 'Apache-2.0', 'Package license');
   requireCanonical(value.type, 'module', 'Package module type');
   requireCanonical(value.engines, { node: '>=20' }, 'Package runtime floor');
-  requireCanonical(value.packageManager, 'npm@11.12.1', 'Package toolchain');
+  requireCanonical(value.packageManager, `npm@${RELEASE_NPM_VERSION}`, 'Package toolchain');
   requireCanonical(value.bin, CANONICAL_PACKAGE_BIN, 'Package executable map');
   requireCanonical(value.exports, { '.': './lib/core.mjs' }, 'Package exports');
   requireCanonical(value.scripts, CANONICAL_PACKAGE_SCRIPTS, 'Package scripts');
@@ -1041,12 +1043,16 @@ export function runReleaseRehearsal(options = {}) {
 
   const hostStarted = process.hrtime.bigint();
   if (platform() !== 'darwin') fail('Current-host rehearsal gate requires macOS');
-  if (!['20', '22', '24'].includes(process.versions.node.split('.')[0])) {
-    fail('Current-host rehearsal gate requires supported Node 20, 22, or 24');
+  if (process.versions.node !== RELEASE_NODE_VERSION) {
+    fail(`Current-host rehearsal gate requires Node ${RELEASE_NODE_VERSION}`);
+  }
+  const npmInspection = requirePassed(runProcess('npm', ['--version']), 'Current-host npm inspection');
+  if (npmInspection.result.stdout.trim() !== RELEASE_NPM_VERSION) {
+    fail(`Current-host rehearsal gate requires npm ${RELEASE_NPM_VERSION}`);
   }
   gates.push(internalGate(
     'current_host',
-    'internal: require macOS and supported Node 20, 22, or 24',
+    `internal: require macOS, Node ${RELEASE_NODE_VERSION}, and npm ${RELEASE_NPM_VERSION}`,
     hostStarted,
     `dist/${RELEASE_PACKAGE}-${RELEASE_VERSION}.manifest.json`,
   ));

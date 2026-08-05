@@ -39,6 +39,7 @@ function parseOutputs(outputs) {
     collaboration: JSON.parse(outputs.get('docs/evidence/demo-collaboration.json')),
     resumeSvg: outputs.get('docs/assets/demo-resume.svg'),
     collaborationSvg: outputs.get('docs/assets/demo-collaboration.svg'),
+    newProjectSvg: outputs.get('docs/assets/demo-new-project.svg'),
   };
 }
 
@@ -96,7 +97,7 @@ test('packed artifact produces deterministic resume and sequential-collaboration
   for (const path of OUTPUT_PATHS) assert.deepEqual(second.get(path), first.get(path), path);
 
   const tarballSha256 = sha256(readFileSync(tarball));
-  const { resume, collaboration, resumeSvg, collaborationSvg } = parseOutputs(first);
+  const { resume, collaboration, resumeSvg, collaborationSvg, newProjectSvg } = parseOutputs(first);
   assertEvidenceEnvelope(resume, 'durable-resume', tarballSha256);
   assertEvidenceEnvelope(collaboration, 'sequential-collaboration', tarballSha256);
 
@@ -189,6 +190,23 @@ test('packed artifact produces deterministic resume and sequential-collaboration
   assert.match(collaborationSvg, /<text\b/);
   assert.match(collaborationSvg, new RegExp(COLLABORATION_CAPTION.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.doesNotMatch(collaborationSvg, /<(?:image|foreignObject)\b/i);
+  assert.match(newProjectSvg, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+  assert.match(newProjectSvg, /<svg\b[^>]*role="img"/);
+  assert.match(newProjectSvg, /<title\b[^>]*>[^<]+<\/title>/);
+  assert.match(newProjectSvg, /<desc\b[^>]*>[^<]+<\/desc>/);
+  assert.match(newProjectSvg, /Codex Desktop · benchmarking\//);
+  assert.match(newProjectSvg, /启用 TaskMem/);
+  assert.match(newProjectSvg, /Confirm this proposal\?/);
+  assert.match(newProjectSvg, /init ✓  validate ✓  readback ✓/);
+  assert.match(newProjectSvg, /AFTER WORK, FRESH SESSION/);
+  assert.match(newProjectSvg, />继续</);
+  assert.match(newProjectSvg, /VERIFIED CHECKPOINT RESTORED/);
+  assert.match(newProjectSvg, /goal       resume without/);
+  assert.match(newProjectSvg, />re-explaining</);
+  assert.match(newProjectSvg, /next       Run the packed-artifact/);
+  assert.match(newProjectSvg, />resume fixture</);
+  assert.doesNotMatch(newProjectSvg, /artifact [a-f0-9]{12}/);
+  assert.doesNotMatch(newProjectSvg, /<(?:image|foreignObject)\b/i);
 
   for (const value of first.values()) assertSafePresentation(String(value));
 });
@@ -351,7 +369,7 @@ test('write rolls back the complete output set when a later publication fails', 
   const root = temporaryRoot('publish-rollback');
   synchronizeDemoOutputs({ outputs, root, mode: 'write' });
   const previous = new Map(OUTPUT_PATHS.map((path, index) => [path, Buffer.from(`prior-${index}\n`)]));
-  const previousModes = [0o600, 0o640, 0o644, 0o664];
+  const previousModes = [0o600, 0o620, 0o640, 0o644, 0o664];
   for (const [index, [path, bytes]] of [...previous].entries()) {
     const target = resolve(root, path);
     writeFileSync(target, bytes);

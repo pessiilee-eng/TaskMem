@@ -24,6 +24,7 @@ const read = (path) => {
   return existsSync(absolute) ? readFileSync(absolute, 'utf8') : '';
 };
 const readme = read('README.md');
+const readmeZh = read('README.zh-CN.md');
 const starCopy =
   'If TaskMem saved you a re-explanation, a star helps other coding-agent users find it.';
 const collaborationCopy =
@@ -38,6 +39,11 @@ const launchDocumentPaths = [
   'docs/launch/scorecard.md',
   'docs/launch/retro-template.md',
   'docs/launch/human-delivery.md',
+];
+const entryDocumentPaths = [
+  'README.zh-CN.md',
+  'docs/git-and-sync.md',
+  'docs/platform-compatibility.md',
 ];
 const entryChecklist = [
   'private repository creation has separate authorization and private-visibility readback',
@@ -146,6 +152,7 @@ function markdownFiles(path) {
 function publicLaunchFiles() {
   return [
     join(root, 'README.md'),
+    ...entryDocumentPaths.map(path => join(root, path)),
     ...markdownFiles('docs/launch'),
     ...markdownFiles('docs/release'),
   ];
@@ -251,7 +258,7 @@ function validSvg(label = 'Proof') {
   return `<svg xmlns="http://www.w3.org/2000/svg"><title>${label}</title><desc>${label} description</desc></svg>\n`;
 }
 
-function assetReadme(paths = ['docs/assets/demo-resume.svg', 'docs/assets/demo-collaboration.svg']) {
+function assetReadme(paths = ['docs/assets/demo-resume.svg', 'docs/assets/demo-collaboration.svg', 'docs/assets/demo-new-project.svg']) {
   return paths.map((path, index) => `![Proof ${index + 1}](${rawRepository}/${path})`).join('\n');
 }
 
@@ -264,6 +271,7 @@ function createAssetFixture() {
   writeFileSync(join(fixture, 'docs', 'assets', 'social-preview.png'), pngBytes());
   writeFileSync(join(fixture, 'docs', 'assets', 'demo-resume.svg'), validSvg('Resume'));
   writeFileSync(join(fixture, 'docs', 'assets', 'demo-collaboration.svg'), validSvg('Collaboration'));
+  writeFileSync(join(fixture, 'docs', 'assets', 'demo-new-project.svg'), validSvg('New project'));
   return fixture;
 }
 
@@ -284,36 +292,67 @@ function removeFixture(...paths) {
   for (const path of paths) rmSync(path, { recursive: true, force: true });
 }
 
-test('README leads from interruption pain through immutable proof to a reversible quickstart', () => {
+test('README leads from the fresh-session outcome through the shortest safe activation path and then proof', () => {
   assert.match(
     readme,
-    /^# TaskMem\n\nResume coding-agent projects without re-explaining the work\./,
+    /^# TaskMem\n\nEnglish · \[简体中文\]\(README\.zh-CN\.md\)\n\nResume the work, not the explanation\./,
   );
   assert.match(
     readme,
-    /Long coding-agent projects lose momentum when context resets\. TaskMem gives the next supported coding agent a verified, project-owned checkpoint to resume from\./,
+    /Open a fresh supported-agent session, say only `Continue` or `继续`, and recover the goal, stage, active task, status, and next step without reconstructing them from chat memory\./,
   );
   assertInOrder(readme, [
-    `${rawRepository}/docs/assets/demo-resume.svg`,
-    starCopy,
+    'docs/assets/demo-new-project.svg',
+    '**Project-owned:**',
+    'It is not complete-chat synchronization, simultaneous co-editing, a secret store, or an automatic Git sync service.',
     '## Quickstart',
+    'Setup first shows one consolidated plan.',
     'npx taskmem setup',
-    'Setup installs TaskMem and its supported coding-agent integrations after showing one consolidated plan.',
-    'Ask your coding agent to initialize TaskMem for this project.',
-    'Confirm the project name, goal, agent mode, controller, current stage, and next step once.',
-    '继续',
+    '#### Codex Desktop “New Project” or any existing folder',
+    'Enable TaskMem',
+    '.taskmem/READY exists',
+    '#### Ask the agent to create the directory too',
+    'Create a new TaskMem project for a local invoice-review CLI.',
+    'Continue',
     'taskmem doctor --json',
     'npx taskmem uninstall',
-    '## Evidence',
     '## How checkpoints work',
     `${rawRepository}/docs/assets/demo-collaboration.svg`,
     collaborationCopy,
-    '## Requirements and support',
-    '## Early-release limitations',
+    '## TaskMem and Git',
+    '## Platforms and integrations',
+    '## Evidence',
+    '## Requirements and limits',
     '## Contributing',
+    starCopy,
   ]);
-  assert.equal((readme.match(new RegExp(starCopy.replaceAll('.', '\\.'), 'g')) || []).length, 2);
+  assert.equal((readme.match(new RegExp(starCopy.replaceAll('.', '\\.'), 'g')) || []).length, 1);
   assert.match(readme.trimEnd(), new RegExp(`${starCopy.replaceAll('.', '\\.')}\n?$`));
+});
+
+test('English and Simplified Chinese entry pages keep first-use commands and capability boundaries aligned', () => {
+  for (const copy of [readme, readmeZh]) {
+    for (const marker of [
+      'npx taskmem setup',
+      'Enable TaskMem',
+      '启用 TaskMem',
+      '.taskmem/READY',
+      'taskmem doctor --json',
+      'npx taskmem uninstall',
+      '继续',
+      'Continue',
+      'Node.js 20',
+      'Qoder',
+      'TRAE',
+      'WorkBuddy',
+    ]) assert.ok(copy.includes(marker), `missing synchronized entry marker: ${marker}`);
+  }
+  assert.match(readmeZh, /init → validate → adapter resume/);
+  assert.match(readmeZh, /任务开始或切换、验收通过、暂停、交接、会话结束/);
+  assert.match(readmeZh, /\[SECURITY\.md\]\(SECURITY\.md\)/);
+  assert.match(readmeZh, /\[KNOWN_LIMITATIONS\.md\]\(KNOWN_LIMITATIONS\.md\)/);
+  assert.match(readmeZh, /不要把 `qoder`、`trae` 或 `workbuddy` 写成 controller/);
+  assert.match(readme, /Do not use `qoder`, `trae`, or `workbuddy` as controller values/);
 });
 
 test('README trust links are immutable, canonical, and map to tracked evidence', () => {
@@ -358,16 +397,21 @@ test('README trust links are immutable, canonical, and map to tracked evidence',
       stdio: 'ignore',
     });
   }
+  assert.match(readme, /!\[[^\]]+\]\(docs\/assets\/demo-new-project\.svg\)/);
+  assert.ok(existsSync(join(root, 'docs/assets/demo-new-project.svg')));
 });
 
 test('public copy avoids unsupported install, sync, validation, telemetry, and advocacy claims', () => {
   const publicCopy = [
     readme,
+    readmeZh,
     read('SECURITY.md'),
     read('PROTOCOL.md'),
     read('CHANGELOG.md'),
     read('KNOWN_LIMITATIONS.md'),
     read('CONTRIBUTING.md'),
+    read('docs/git-and-sync.md'),
+    read('docs/platform-compatibility.md'),
   ].join('\n');
   assert.doesNotMatch(readme, /npx\s+@[^\s/]+\/taskmem/i);
   assert.doesNotMatch(publicCopy, /live sync|real-time streaming|is independently validated|independently validated by|provenance included/i);
@@ -594,10 +638,10 @@ test('public claim checker accepts the approved local launch surface', () => {
   assert.equal(result.status, 0, result.stderr);
   const report = JSON.parse(result.stdout);
   assert.equal(report.ok, true);
-  assert.equal(report.earned_star_sentences, 2);
+  assert.equal(report.earned_star_sentences, 1);
   assert.equal(report.quiet_window_signed_off, false);
   assert.equal(report.public_registry_success_claims, 0);
-  assert.ok(report.markdown_files >= 11);
+  assert.ok(report.markdown_files >= 14);
   assert.ok(report.cli_files > 0);
 });
 
@@ -1022,11 +1066,11 @@ test('public claim checker normalizes ordinary persuasion and unsupported-claim 
       error: /scoped npx setup or install namespace/i,
     },
     {
-      name: 'third earned-star sentence',
+      name: 'second earned-star sentence',
       mutate(fixture) {
         appendFixture(fixture, 'README.md', starCopy);
       },
-      error: /exactly two earned-star sentences/i,
+      error: /exactly one earned-star sentence/i,
     },
   ];
 
@@ -1046,7 +1090,7 @@ test('public claim checker normalizes ordinary persuasion and unsupported-claim 
 test('public claim checker preserves explicit limitations and neutral release instructions', async (t) => {
   const cases = [
     {
-      name: 'approved earned-star sentences',
+      name: 'approved earned-star sentence',
       mutate() {},
     },
     {
@@ -1241,7 +1285,7 @@ test('public claim checker preserves explicit limitations and neutral release in
         const result = runClaimChecker(fixture);
         assert.equal(result.status, 0, result.stderr);
         const report = JSON.parse(result.stdout);
-        assert.equal(report.earned_star_sentences, 2);
+        assert.equal(report.earned_star_sentences, 1);
       } finally {
         removeFixture(fixture);
       }
@@ -1621,7 +1665,7 @@ test('launch asset verifier accepts a complete local fixture', () => {
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: true,
       social_preview: { width: 1280, height: 640, bytes: 24 },
-      readme_assets: ['docs/assets/demo-resume.svg', 'docs/assets/demo-collaboration.svg'],
+      readme_assets: ['docs/assets/demo-resume.svg', 'docs/assets/demo-collaboration.svg', 'docs/assets/demo-new-project.svg'],
     });
   } finally {
     removeFixture(fixture);
@@ -1689,7 +1733,7 @@ test('launch asset verifier rejects leaf symlinks before following external targ
         if (fixtureCase.existing) unlinkSync(link);
         symlinkSync(target, link, 'file');
         if (fixtureCase.readme) {
-          writeFileSync(join(fixture, 'README.md'), `${assetReadme([...['docs/assets/demo-resume.svg', 'docs/assets/demo-collaboration.svg'], `docs/assets/${fixtureCase.path}`])}\n`);
+          writeFileSync(join(fixture, 'README.md'), `${assetReadme([...['docs/assets/demo-resume.svg', 'docs/assets/demo-collaboration.svg', 'docs/assets/demo-new-project.svg'], `docs/assets/${fixtureCase.path}`])}\n`);
         }
         assertVerifierFailure(runAssetVerifier(fixture), /symbolic link/i);
       } finally {
@@ -1707,6 +1751,7 @@ test('launch asset verifier rejects symlinked asset ancestors outside the physic
       writeFileSync(join(external, 'social-preview.png'), pngBytes());
       writeFileSync(join(external, 'demo-resume.svg'), validSvg('External resume'));
       writeFileSync(join(external, 'demo-collaboration.svg'), validSvg('External collaboration'));
+      writeFileSync(join(external, 'demo-new-project.svg'), validSvg('External new project'));
       writeFileSync(join(external, 'social-preview.metadata.json'), '{"generator":"clean"}\n');
       rmSync(join(fixture, 'docs', 'assets'), { recursive: true });
       symlinkSync(external, join(fixture, 'docs', 'assets'), 'dir');
@@ -1722,7 +1767,7 @@ test('launch asset verifier rejects symlinked asset ancestors outside the physic
     try {
       writeFileSync(join(external, 'proof.svg'), validSvg('External proof'));
       symlinkSync(external, join(fixture, 'docs', 'assets', 'linked'), 'dir');
-      writeFileSync(join(fixture, 'README.md'), `${assetReadme([...['docs/assets/demo-resume.svg', 'docs/assets/demo-collaboration.svg'], 'docs/assets/linked/proof.svg'])}\n`);
+      writeFileSync(join(fixture, 'README.md'), `${assetReadme([...['docs/assets/demo-resume.svg', 'docs/assets/demo-collaboration.svg', 'docs/assets/demo-new-project.svg'], 'docs/assets/linked/proof.svg'])}\n`);
       assertVerifierFailure(runAssetVerifier(fixture), /symbolic link/i);
     } finally {
       removeFixture(fixture, external);

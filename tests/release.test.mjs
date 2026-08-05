@@ -50,7 +50,7 @@ test('package metadata is public, Apache-2.0, explicit, and inert on npm install
   assert.equal(packageJson.bin.taskmem, './bin/taskmem.mjs');
   assert.equal(
     packageJson.scripts.test,
-    'node scripts/build-release-artifact.mjs && node tests/run.mjs && node --test tests/*.test.mjs tests/integrations/*.test.mjs',
+    'npm run test:source',
   );
   for (const dependencyField of ['dependencies', 'peerDependencies', 'optionalDependencies', 'bundledDependencies', 'bundleDependencies']) {
     assert.equal(packageJson[dependencyField], undefined, `${dependencyField} must be absent`);
@@ -458,7 +458,7 @@ test('package exposes stable artifact and demo verification scripts without rais
   assert.deepEqual(packageJson.engines, { node: '>=20' });
   assert.equal(
     packageJson.scripts.test,
-    'node scripts/build-release-artifact.mjs && node tests/run.mjs && node --test tests/*.test.mjs tests/integrations/*.test.mjs',
+    'npm run test:source',
   );
   assert.equal(
     packageJson.scripts['test:source'],
@@ -481,6 +481,16 @@ test('source-only test runner excludes exactly the frozen release prerequisites'
     'packed-artifact.test.mjs',
     'readiness.test.mjs',
   ]);
+});
+
+test('local release rehearsal explicitly enforces the frozen builder toolchain', async () => {
+  const rehearsal = await import('../scripts/rehearse-release.mjs');
+  const source = readFileSync(join(candidate, 'scripts', 'rehearse-release.mjs'), 'utf8');
+  assert.equal(rehearsal.RELEASE_NODE_VERSION, '24.15.0');
+  assert.equal(rehearsal.RELEASE_NPM_VERSION, '11.12.1');
+  assert.match(source, /process\.versions\.node !== RELEASE_NODE_VERSION/);
+  assert.match(source, /npmInspection\.result\.stdout\.trim\(\) !== RELEASE_NPM_VERSION/);
+  assert.doesNotMatch(source, /supported Node 20, 22, or 24/);
 });
 
 test('fast CI uses minimum permissions, the exact source matrix, and an isolated Windows refusal job', () => {

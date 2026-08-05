@@ -173,7 +173,7 @@ let readmeAssets = [];
 try {
   png = verifyPng();
   verifyNoLocalPathMetadataSidecars();
-  for (const path of ['docs/assets/demo-resume.svg', 'docs/assets/demo-collaboration.svg']) {
+  for (const path of ['docs/assets/demo-resume.svg', 'docs/assets/demo-collaboration.svg', 'docs/assets/demo-new-project.svg']) {
     verifySvgAccessibility(path);
   }
   readmeAssets = verifyReadmeAssets();
