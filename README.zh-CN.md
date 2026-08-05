@@ -4,7 +4,7 @@
 
 继续工作，不必重新解释。
 
-TaskMem 为编码 Agent 项目保存经过核验、归项目所有的 checkpoint。打开一个全新的受支持 Agent 会话，只说 `继续`，即可恢复项目目标、当前阶段、活动任务、状态和下一步，而不是依赖聊天记忆猜测。
+TaskMem 为编码 Agent 项目保存经过核验、归项目所有的 checkpoint。打开一个全新的 Codex、Claude Code 或 Hermes 会话，只说 `继续`，即可恢复项目目标、当前阶段、活动任务、状态和下一步，而不是依赖聊天记忆猜测。
 
 ![从新项目到新会话恢复的完整路径](docs/assets/demo-new-project.svg)
 
@@ -26,17 +26,21 @@ npx taskmem setup
 
 ### 2. 在项目里启用
 
-#### Codex 桌面端“新建项目”或任何已有目录
+#### Codex 桌面端、Claude Code 或任何已有目录
 
-Codex 桌面端会先创建工作区目录，因此从 TaskMem 视角看，它已经是已有项目。没有 `.taskmem/READY` 的目录不会被静默初始化。
+只打开目录时，Codex 和 Claude Code 都不会自行发言。Codex 桌面端会在第一次聊天前创建工作区，Claude Code 通常也从一个已有目录启动；TaskMem 会把两者都视为已有项目，并且绝不会静默初始化。
 
-在第一次实质任务前，安装后的策略会主动给出一次简短提示。你也可以直接发送：
+用户发出第一条消息后，安装策略会检查 `.taskmem/READY`。如果尚未启用，Agent 会在执行实质工作前这样回复：
 
 ```text
-启用 TaskMem
+你：帮我做一个简单的待办事项应用。
+Codex 或 Claude Code：当前项目尚未启用 TaskMem。
+                       回复“启用 TaskMem”可准备推荐配置，
+                       回复“跳过”则继续当前任务且本会话不再提示。
+你：启用 TaskMem
 ```
 
-`Enable TaskMem` 是等价的英文触发语。Agent 会使用当前项目的规范物理路径，从目录名和当前请求推导项目名、目标、阶段和下一步；默认建议 `agent_mode=single`，controller 使用当前 Agent；只有无法安全推导的字段才会追问。它会一次性展示完整方案，你只需确认一次。
+如果已经决定使用 TaskMem，第一条消息直接发送 `启用 TaskMem`，即可省去询问。`Enable TaskMem` 是等价的英文触发语。Agent 会使用当前项目的规范物理路径，从目录名和当前请求推导项目名、目标、阶段和下一步；默认建议 `agent_mode=single`，controller 使用当前 Agent；只有无法安全推导的字段才会追问。它会一次性展示完整方案，你只需确认一次。
 
 确认后，Agent 才会执行 init → validate → adapter resume。必须同时满足以下三项才算成功：
 
@@ -53,7 +57,7 @@ taskmem validate 成功
 直接说明目标：
 
 ```text
-创建一个使用 TaskMem 的本地发票审核 CLI 项目。
+创建一个使用 TaskMem 的简单个人待办事项应用。
 ```
 
 Agent 会在创建目录前，一次性展示项目名、短横线英文 slug、目标、`agent_mode`、controller、阶段、下一步、可选会话引用和项目父目录。确认后，新目录只会创建在配置父目录的一个直接子目录中，通常是 `~/projects/<slug>`。

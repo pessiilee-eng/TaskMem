@@ -74,8 +74,8 @@ function resumeSvg(evidence) {
     lines: [
       { text: 'event 01  activation preview planned and confirmed exactly', tone: 'muted' },
       { text: 'event 02  normalized proposal digest bound to the evidence', tone: 'success' },
-      { text: 'event 03  active task T-resume-proof saved as in_progress', tone: 'success' },
-      { text: 'event 04  checkpoint advanced to stage=verification', tone: 'muted' },
+      { text: 'event 03  active task T-build-task-list saved as in_progress', tone: 'success' },
+      { text: 'event 04  checkpoint advanced to stage=implementation', tone: 'muted' },
       { text: 'event 05  fresh Codex adapter transcript contains only 继续', tone: 'muted' },
       { text: 'event 06  goal, mode, controller, stage, task, status, and next step restored', tone: 'success' },
     ],
@@ -103,35 +103,40 @@ function collaborationSvg(evidence) {
 
 function newProjectSvg(evidence) {
   const restored = evidence.restored;
-  const nextStep = String(restored.next_step).slice(0, 48);
-  const preferredBreak = nextStep.length > 23 ? nextStep.lastIndexOf(' ', 23) : -1;
-  const breakAt = preferredBreak > 0 ? preferredBreak : Math.min(nextStep.length, 23);
-  const nextStepFirst = nextStep.slice(0, breakAt);
-  const nextStepSecond = nextStep.slice(breakAt).trimStart();
+  const wrap = (value, width = 23) => {
+    const text = String(value).slice(0, width * 2 + 2);
+    const preferredBreak = text.length > width ? text.lastIndexOf(' ', width) : -1;
+    const breakAt = preferredBreak > 0 ? preferredBreak : Math.min(text.length, width);
+    return [text.slice(0, breakAt), text.slice(breakAt).trimStart()];
+  };
+  const [goalFirst, goalSecond] = wrap(restored.project_goal);
+  const [nextStepFirst, nextStepSecond] = wrap(restored.next_step);
+  const taskId = String(restored.active_task).split('/').pop().replace(/\.md$/, '');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="taskmem-new-project-title taskmem-new-project-description">
-  <title id="taskmem-new-project-title">From a new Codex Desktop workspace to verified TaskMem recovery</title>
-  <desc id="taskmem-new-project-description">A three-step illustrated workflow: a project without TaskMem offers one short opt-in, the user confirms recommended activation facts once, and a later fresh session restores a verified checkpoint after work has progressed.</desc>
+  <title id="taskmem-new-project-title">From a new Codex or Claude Code project to verified TaskMem recovery</title>
+  <desc id="taskmem-new-project-description">A three-step illustrated workflow: after the first user message in a simple to-do app project, Codex or Claude Code offers one short opt-in, the user confirms recommended activation facts once, and a later fresh session restores a verified checkpoint.</desc>
   <rect width="1200" height="720" rx="30" fill="#0B0D0E"/>
   <rect x="36" y="34" width="1128" height="652" rx="22" fill="#15191B" stroke="#596367" stroke-width="2"/>
   <rect x="68" y="66" width="116" height="30" rx="15" fill="#D7FF3F"/>
   <text x="126" y="87" text-anchor="middle" fill="#111514" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="14" font-weight="800">TASKMEM</text>
   <text x="68" y="136" fill="#F4F7F5" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="34" font-weight="760">One short opt-in. One verified start.</text>
-  <text x="68" y="169" fill="#AEB8B5" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18">Codex Desktop already created the folder. TaskMem never initializes it silently.</text>
+  <text x="68" y="169" fill="#AEB8B5" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18">Open the folder in Codex or Claude Code. TaskMem waits for your first message.</text>
 
   <g font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
-    <text x="68" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.5">01 · EXISTING WORKSPACE</text>
+    <text x="68" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.5">01 · FIRST MESSAGE</text>
     <rect x="68" y="234" width="324" height="340" rx="18" fill="#202629" stroke="#4A5559"/>
     <circle cx="94" cy="260" r="6" fill="#FF706B"/>
     <circle cx="114" cy="260" r="6" fill="#F3C969"/>
     <circle cx="134" cy="260" r="6" fill="#73D89A"/>
-    <text x="94" y="303" fill="#F4F7F5" font-size="18" font-weight="700">Codex Desktop · benchmarking/</text>
+    <text x="94" y="303" fill="#F4F7F5" font-size="16" font-weight="700">Codex / Claude Code · todo-app/</text>
     <text x="94" y="337" fill="#AEB8B5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15">.taskmem/READY  not found</text>
     <rect x="92" y="367" width="276" height="76" rx="14" fill="#2B3336"/>
-    <text x="108" y="393" fill="#C8D0CD" font-size="14">TaskMem is not active.</text>
-    <text x="108" y="418" fill="#F4F7F5" font-size="15" font-weight="650">Reply “Enable TaskMem” to start.</text>
+    <text x="108" y="393" fill="#C8D0CD" font-size="14">You: Help me build a to-do app.</text>
+    <text x="108" y="418" fill="#F4F7F5" font-size="14" font-weight="650">Agent: Enable TaskMem first?</text>
     <rect x="152" y="469" width="216" height="58" rx="17" fill="#D7FF3F"/>
-    <text x="260" y="505" text-anchor="middle" fill="#111514" font-size="19" font-weight="800">启用 TaskMem</text>
+    <text x="260" y="493" text-anchor="middle" fill="#111514" font-size="16" font-weight="800">Enable TaskMem</text>
+    <text x="260" y="515" text-anchor="middle" fill="#111514" font-size="13" font-weight="700">启用 TaskMem</text>
 
     <path d="M407 403 H424" stroke="#768185" stroke-width="3" stroke-linecap="round"/>
     <path d="M420 397 L428 403 L420 409" fill="none" stroke="#768185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -142,7 +147,7 @@ function newProjectSvg(evidence) {
     <g fill="#C8D0CD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15">
       <text x="470" y="318">root        current workspace</text>
       <text x="470" y="350">agent_mode  single</text>
-      <text x="470" y="382">controller  codex</text>
+      <text x="470" y="382">controller  current agent</text>
       <text x="470" y="414">stage       planning</text>
     </g>
     <rect x="470" y="445" width="260" height="48" rx="13" fill="#2B3336" stroke="#D7FF3F"/>
@@ -154,15 +159,15 @@ function newProjectSvg(evidence) {
 
     <text x="808" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.2">03 · AFTER WORK, FRESH SESSION</text>
     <rect x="808" y="234" width="324" height="340" rx="18" fill="#202629" stroke="#4A5559"/>
-    <text x="834" y="278" fill="#F4F7F5" font-size="18" font-weight="700">New agent session</text>
+    <text x="834" y="278" fill="#F4F7F5" font-size="18" font-weight="700">Fresh supported-agent session</text>
     <rect x="972" y="303" width="134" height="48" rx="16" fill="#D7FF3F"/>
     <text x="1039" y="334" text-anchor="middle" fill="#111514" font-size="18" font-weight="800">继续</text>
     <text x="834" y="386" fill="#73D89A" font-size="15" font-weight="750">VERIFIED CHECKPOINT RESTORED</text>
     <g fill="#C8D0CD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
-      <text x="834" y="421">goal       resume without</text>
-      <text x="926" y="447">re-explaining</text>
+      <text x="834" y="421">goal       ${escapeXml(goalFirst)}</text>
+      <text x="926" y="447">${escapeXml(goalSecond)}</text>
       <text x="834" y="473">stage      ${escapeXml(restored.stage)}</text>
-      <text x="834" y="499">task       T-resume-proof</text>
+      <text x="834" y="499">task       ${escapeXml(taskId)}</text>
       <text x="834" y="525">next       ${escapeXml(nextStepFirst)}</text>
       <text x="926" y="551">${escapeXml(nextStepSecond)}</text>
     </g>

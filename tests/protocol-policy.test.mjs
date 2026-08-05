@@ -33,7 +33,9 @@ test('canonical clauses spell out the complete activation, ownership, and handof
 
   assert.deepEqual([...AGENT_MODES], ['single', 'multi-light', 'multi-heavy', 'ultracode']);
   assert.deepEqual([...CONTROLLERS], ['codex', 'claude_code', 'hermes']);
-  assert.match(clause('first-use-activation'), /no \.taskmem\/READY.*never initialize.*silently/i);
+  assert.match(clause('first-use-activation'), /opening a project alone cannot produce an agent message/i);
+  assert.match(clause('first-use-activation'), /after the user's first message.*no \.taskmem\/READY.*before beginning substantive project work/i);
+  assert.match(clause('first-use-activation'), /never initialize silently/i);
   assert.match(clause('first-use-activation'), /启用 TaskMem.*Enable TaskMem/);
   assert.match(clause('first-use-activation'), /canonical current project root.*infer project name.*goal.*stage.*next step/i);
   assert.match(clause('first-use-activation'), /agent_mode to single.*current adapter's recommended identity.*claude_code in this rendering/i);

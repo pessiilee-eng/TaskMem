@@ -4,7 +4,7 @@ English · [简体中文](README.zh-CN.md)
 
 Resume the work, not the explanation.
 
-TaskMem gives a coding-agent project a verified, project-owned checkpoint. Open a fresh supported-agent session, say only `Continue` or `继续`, and recover the goal, stage, active task, status, and next step without reconstructing them from chat memory.
+TaskMem gives a coding-agent project a verified, project-owned checkpoint. Open a fresh Codex, Claude Code, or Hermes session, say only `Continue` or `继续`, and recover the goal, stage, active task, status, and next step without reconstructing them from chat memory.
 
 ![From a new project to a verified fresh-session resume](docs/assets/demo-new-project.svg)
 
@@ -26,17 +26,21 @@ npx taskmem setup
 
 ### 2. Enable it in the project
 
-#### Codex Desktop “New Project” or any existing folder
+#### Codex Desktop, Claude Code, or any existing folder
 
-Codex Desktop creates the workspace directory before the first chat, so TaskMem correctly treats it as an existing project. A project without `.taskmem/READY` is never initialized silently.
+Opening a folder alone does not make Codex or Claude Code speak. Codex Desktop creates the workspace before its first chat, while Claude Code normally starts inside an existing directory. TaskMem treats both as existing projects and never initializes one silently.
 
-Before the first substantive task, the installed policy offers the short opt-in below. You can also send it directly:
+After your first message, the installed policy checks for `.taskmem/READY`. If it is missing, the agent responds before doing substantive work:
 
 ```text
-Enable TaskMem
+You: Help me build a simple to-do app.
+Codex or Claude Code: This project has not enabled TaskMem.
+                      Reply “Enable TaskMem” to prepare the recommended setup,
+                      or “Skip” to continue without it.
+You: Enable TaskMem
 ```
 
-`启用 TaskMem` is the equivalent Chinese trigger. The agent uses the current canonical project root, infers the project name and current goal/stage/next step, recommends `agent_mode=single` and the current agent as controller, asks only for facts it cannot safely infer, and shows the complete proposal once. Confirm that single proposal; the agent then initializes, validates, and reads the facts back.
+If you already want TaskMem, send `Enable TaskMem` as the first message and skip the offer. `启用 TaskMem` is the equivalent Chinese trigger. The agent uses the current canonical project root, infers the project name and current goal/stage/next step, recommends `agent_mode=single` and the current agent as controller, asks only for facts it cannot safely infer, and shows the complete proposal once. Confirm that single proposal; the agent then initializes, validates, and reads the facts back.
 
 The success signal is all three of these, not an empty folder or a partial command:
 
@@ -53,7 +57,7 @@ This is an Agent-policy convention, not a hidden CLI keyword parser. TaskMem nev
 Say what you want to build:
 
 ```text
-Create a new TaskMem project for a local invoice-review CLI.
+Create a new TaskMem project for a simple personal to-do app.
 ```
 
 Before creating anything, the agent shows one proposal containing the name, kebab-case slug, goal, `agent_mode`, controller, stage, next step, optional source-session reference, and the configured project parent. New directories are created only as one contained child of that parent (normally `~/projects/<slug>`), after confirmation.

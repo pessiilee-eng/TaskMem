@@ -4,11 +4,11 @@
   "demo": "durable-resume",
   "artifact": {
     "name": "taskmem-0.1.0.tgz",
-    "sha256": "6d8e0dd4573d77e483233ca9c2eae63c448659f0c6538f0d4dc0a33a6ec9aff3"
+    "sha256": "bfe6fdc493c024aa5d2549d0e571bf16cf63f5adc40f8be00f9d0fc2379813ad"
   },
-  "title": "Durable resume from a fresh Codex adapter process",
+  "title": "Simple to-do app resumed from a fresh Codex adapter process",
   "activation": {
-    "normalized_proposal_sha256": "sha256:0b3af6e6418e23016062ff4b6e243bfe00cb50fc680b1f9c3308409a8d13f228",
+    "normalized_proposal_sha256": "sha256:76527252d80301d1c23ce26d12a146fb942f14593072509c8ffa252c95690983",
     "runtime_plan_confirmation": {
       "preview_digest_supplied_verbatim": true,
       "apply_returned_preview_digest": true
@@ -28,7 +28,7 @@
       "cwd": "<fixture-root>",
       "arguments": {
         "kind": "new",
-        "slug": "resume-proof",
+        "slug": "todo-app",
         "dry_run": true
       }
     },
@@ -39,7 +39,7 @@
       "cwd": "<fixture-root>",
       "arguments": {
         "kind": "new",
-        "slug": "resume-proof",
+        "slug": "todo-app",
         "preview_digest_supplied_verbatim": true
       }
     },
@@ -49,8 +49,8 @@
       "operation": "create-active-task",
       "cwd": "<fixture-root>",
       "arguments": {
-        "module": "M-demo-resume",
-        "task_id": "T-resume-proof",
+        "module": "M-todo-app",
+        "task_id": "T-build-task-list",
         "held": "<timestamp>"
       }
     },
@@ -60,8 +60,8 @@
       "operation": "checkpoint-for-resume",
       "cwd": "<fixture-root>",
       "arguments": {
-        "stage": "verification",
-        "next_step": "Run the packed-artifact resume fixture",
+        "stage": "implementation",
+        "next_step": "Add due dates and filters",
         "held": "<timestamp>"
       }
     },
@@ -100,13 +100,13 @@
         "schema": "3.0",
         "compatibility": "read-write",
         "adapter": "codex",
-        "project_goal": "Prove a coding-agent project can resume without re-explanation",
+        "project_goal": "Build a simple personal to-do app",
         "agent_mode": "single",
         "controller": "codex",
-        "stage": "implementation",
+        "stage": "planning",
         "active_task": "",
         "status": "initialized",
-        "next_step": "Add the resume assertion"
+        "next_step": "Create the task list screen"
       }
     },
     {
@@ -118,13 +118,13 @@
         "schema": "3.0",
         "compatibility": "read-write",
         "adapter": null,
-        "project_goal": "Prove a coding-agent project can resume without re-explanation",
+        "project_goal": "Build a simple personal to-do app",
         "agent_mode": "single",
         "controller": "codex",
-        "stage": "implementation",
-        "active_task": "modules/M-demo-resume/tasks/T-resume-proof.md",
+        "stage": "planning",
+        "active_task": "modules/M-todo-app/tasks/T-build-task-list.md",
         "status": "in_progress",
-        "next_step": "Add the resume assertion"
+        "next_step": "Create the task list screen"
       }
     },
     {
@@ -134,13 +134,13 @@
       "parsed": {
         "schema": "3.0",
         "compatibility": "read-write",
-        "project_goal": "Prove a coding-agent project can resume without re-explanation",
+        "project_goal": "Build a simple personal to-do app",
         "agent_mode": "single",
         "controller": "codex",
-        "stage": "verification",
-        "active_task": "modules/M-demo-resume/tasks/T-resume-proof.md",
+        "stage": "implementation",
+        "active_task": "modules/M-todo-app/tasks/T-build-task-list.md",
         "status": "in_progress",
-        "next_step": "Run the packed-artifact resume fixture"
+        "next_step": "Add due dates and filters"
       }
     },
     {
@@ -151,24 +151,24 @@
         "schema": "3.0",
         "compatibility": "read-write",
         "adapter": "codex",
-        "project_goal": "Prove a coding-agent project can resume without re-explanation",
+        "project_goal": "Build a simple personal to-do app",
         "agent_mode": "single",
         "controller": "codex",
-        "stage": "verification",
-        "active_task": "modules/M-demo-resume/tasks/T-resume-proof.md",
+        "stage": "implementation",
+        "active_task": "modules/M-todo-app/tasks/T-build-task-list.md",
         "status": "in_progress",
-        "next_step": "Run the packed-artifact resume fixture"
+        "next_step": "Add due dates and filters"
       }
     }
   ],
   "restored": {
-    "project_goal": "Prove a coding-agent project can resume without re-explanation",
+    "project_goal": "Build a simple personal to-do app",
     "agent_mode": "single",
     "controller": "codex",
-    "stage": "verification",
-    "active_task": "modules/M-demo-resume/tasks/T-resume-proof.md",
+    "stage": "implementation",
+    "active_task": "modules/M-todo-app/tasks/T-build-task-list.md",
     "status": "in_progress",
-    "next_step": "Run the packed-artifact resume fixture"
+    "next_step": "Add due dates and filters"
   },
   "assertions": [
     {
@@ -179,22 +179,22 @@
       "name": "fresh adapter restored the exact checkpoint facts",
       "passed": true,
       "actual": {
-        "project_goal": "Prove a coding-agent project can resume without re-explanation",
+        "project_goal": "Build a simple personal to-do app",
         "agent_mode": "single",
         "controller": "codex",
-        "stage": "verification",
-        "active_task": "modules/M-demo-resume/tasks/T-resume-proof.md",
+        "stage": "implementation",
+        "active_task": "modules/M-todo-app/tasks/T-build-task-list.md",
         "status": "in_progress",
-        "next_step": "Run the packed-artifact resume fixture"
+        "next_step": "Add due dates and filters"
       },
       "expected": {
-        "project_goal": "Prove a coding-agent project can resume without re-explanation",
+        "project_goal": "Build a simple personal to-do app",
         "agent_mode": "single",
         "controller": "codex",
-        "stage": "verification",
-        "active_task": "modules/M-demo-resume/tasks/T-resume-proof.md",
+        "stage": "implementation",
+        "active_task": "modules/M-todo-app/tasks/T-build-task-list.md",
         "status": "in_progress",
-        "next_step": "Run the packed-artifact resume fixture"
+        "next_step": "Add due dates and filters"
       }
     },
     {

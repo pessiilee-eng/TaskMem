@@ -338,26 +338,26 @@ export function runPackedDemos({ tarball, hooks }) {
 function runResumeDemo(fx) {
   const commandStart = fx.commands.length;
   const resultStart = fx.results.length;
-  const goal = 'Prove a coding-agent project can resume without re-explanation';
+  const goal = 'Build a simple personal to-do app';
   const created = activation(fx, {
-    actor: 'codex', slug: 'resume-proof', projectName: 'Resume Proof', goal,
-    agentMode: 'single', controller: 'codex', stage: 'implementation', nextStep: 'Add the resume assertion',
+    actor: 'codex', slug: 'todo-app', projectName: 'Todo App', goal,
+    agentMode: 'single', controller: 'codex', stage: 'planning', nextStep: 'Create the task list screen',
     sourceSession: 'demo://resume/activation',
   });
   const handed = fx.invoke({
     actor: 'codex', operation: 'create-active-task', script: fx.adapters.codex,
     args: handoffArgs({
-      root: created.projectRoot, held: created.activated.updated_at, module: 'M-demo-resume', taskId: 'T-resume-proof',
-      title: 'Prove durable resume', goal, agentMode: 'single', controller: 'codex', stage: 'implementation',
-      nextStep: 'Add the resume assertion', sourceSession: 'demo://resume/task',
+      root: created.projectRoot, held: created.activated.updated_at, module: 'M-todo-app', taskId: 'T-build-task-list',
+      title: 'Build the task list', goal, agentMode: 'single', controller: 'codex', stage: 'planning',
+      nextStep: 'Create the task list screen', sourceSession: 'demo://resume/task',
     }),
-    presentation: { module: 'M-demo-resume', task_id: 'T-resume-proof', held: '<timestamp>' },
+    presentation: { module: 'M-todo-app', task_id: 'T-build-task-list', held: '<timestamp>' },
   });
   const handoff = fx.requireSuccess(handed, 'create-active-task');
   const checkpointed = fx.invoke({
     actor: 'codex', operation: 'checkpoint-for-resume', script: fx.adapters.codex,
-    args: logArgs(created.projectRoot, handoff.updated_at, 'Prepare the packed-artifact resume proof', 'verification', 'Run the packed-artifact resume fixture'),
-    presentation: { stage: 'verification', next_step: 'Run the packed-artifact resume fixture', held: '<timestamp>' },
+    args: logArgs(created.projectRoot, handoff.updated_at, 'Save the task list implementation checkpoint', 'implementation', 'Add due dates and filters'),
+    presentation: { stage: 'implementation', next_step: 'Add due dates and filters', held: '<timestamp>' },
   });
   fx.requireSuccess(checkpointed, 'checkpoint-for-resume');
   const transcript = { adapter: 'codex', user_utterances: ['继续'] };
@@ -372,13 +372,13 @@ function runResumeDemo(fx) {
     project_goal: goal,
     agent_mode: 'single',
     controller: 'codex',
-    stage: 'verification',
-    active_task: 'modules/M-demo-resume/tasks/T-resume-proof.md',
+    stage: 'implementation',
+    active_task: 'modules/M-todo-app/tasks/T-build-task-list.md',
     status: 'in_progress',
-    next_step: 'Run the packed-artifact resume fixture',
+    next_step: 'Add due dates and filters',
   };
   return {
-    title: 'Durable resume from a fresh Codex adapter process',
+    title: 'Simple to-do app resumed from a fresh Codex adapter process',
     activation: {
       normalized_proposal_sha256: created.normalizedProposalSha256,
       runtime_plan_confirmation: created.runtimePlanConfirmation,

@@ -104,13 +104,13 @@ test('packed artifact produces deterministic resume and sequential-collaboration
   assert.deepEqual(resume.transcript, { adapter: 'codex', user_utterances: ['继续'] });
   assert.equal(resume.results.find(result => result.operation === 'fresh-adapter-resume').parsed.adapter, 'codex');
   assert.deepEqual(resume.restored, {
-    project_goal: 'Prove a coding-agent project can resume without re-explanation',
+    project_goal: 'Build a simple personal to-do app',
     agent_mode: 'single',
     controller: 'codex',
-    stage: 'verification',
-    active_task: 'modules/M-demo-resume/tasks/T-resume-proof.md',
+    stage: 'implementation',
+    active_task: 'modules/M-todo-app/tasks/T-build-task-list.md',
     status: 'in_progress',
-    next_step: 'Run the packed-artifact resume fixture',
+    next_step: 'Add due dates and filters',
   });
   assert.deepEqual(Object.keys(resume.activation).sort(), ['normalized_proposal_sha256', 'runtime_plan_confirmation']);
   assert.match(resume.activation.normalized_proposal_sha256, /^sha256:[a-f0-9]{64}$/);
@@ -194,17 +194,21 @@ test('packed artifact produces deterministic resume and sequential-collaboration
   assert.match(newProjectSvg, /<svg\b[^>]*role="img"/);
   assert.match(newProjectSvg, /<title\b[^>]*>[^<]+<\/title>/);
   assert.match(newProjectSvg, /<desc\b[^>]*>[^<]+<\/desc>/);
-  assert.match(newProjectSvg, /Codex Desktop · benchmarking\//);
+  assert.match(newProjectSvg, /Codex \/ Claude Code · todo-app\//);
+  assert.match(newProjectSvg, /You: Help me build a to-do app\./);
+  assert.match(newProjectSvg, /Agent: Enable TaskMem first\?/);
+  assert.doesNotMatch(newProjectSvg, /benchmarking/i);
   assert.match(newProjectSvg, /启用 TaskMem/);
   assert.match(newProjectSvg, /Confirm this proposal\?/);
   assert.match(newProjectSvg, /init ✓  validate ✓  readback ✓/);
   assert.match(newProjectSvg, /AFTER WORK, FRESH SESSION/);
   assert.match(newProjectSvg, />继续</);
   assert.match(newProjectSvg, /VERIFIED CHECKPOINT RESTORED/);
-  assert.match(newProjectSvg, /goal       resume without/);
-  assert.match(newProjectSvg, />re-explaining</);
-  assert.match(newProjectSvg, /next       Run the packed-artifact/);
-  assert.match(newProjectSvg, />resume fixture</);
+  assert.match(newProjectSvg, /goal       Build a simple personal/);
+  assert.match(newProjectSvg, />to-do app</);
+  assert.match(newProjectSvg, /task       T-build-task-list/);
+  assert.match(newProjectSvg, /next       Add due dates and/);
+  assert.match(newProjectSvg, />filters</);
   assert.doesNotMatch(newProjectSvg, /artifact [a-f0-9]{12}/);
   assert.doesNotMatch(newProjectSvg, /<(?:image|foreignObject)\b/i);
 

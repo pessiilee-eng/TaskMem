@@ -299,7 +299,7 @@ test('README leads from the fresh-session outcome through the shortest safe acti
   );
   assert.match(
     readme,
-    /Open a fresh supported-agent session, say only `Continue` or `继续`, and recover the goal, stage, active task, status, and next step without reconstructing them from chat memory\./,
+    /Open a fresh Codex, Claude Code, or Hermes session, say only `Continue` or `继续`, and recover the goal, stage, active task, status, and next step without reconstructing them from chat memory\./,
   );
   assertInOrder(readme, [
     'docs/assets/demo-new-project.svg',
@@ -308,11 +308,14 @@ test('README leads from the fresh-session outcome through the shortest safe acti
     '## Quickstart',
     'Setup first shows one consolidated plan.',
     'npx taskmem setup',
-    '#### Codex Desktop “New Project” or any existing folder',
+    '#### Codex Desktop, Claude Code, or any existing folder',
+    'Opening a folder alone does not make Codex or Claude Code speak.',
+    'You: Help me build a simple to-do app.',
+    'Codex or Claude Code: This project has not enabled TaskMem.',
     'Enable TaskMem',
     '.taskmem/READY exists',
     '#### Ask the agent to create the directory too',
-    'Create a new TaskMem project for a local invoice-review CLI.',
+    'Create a new TaskMem project for a simple personal to-do app.',
     'Continue',
     'taskmem doctor --json',
     'npx taskmem uninstall',
@@ -328,6 +331,9 @@ test('README leads from the fresh-session outcome through the shortest safe acti
   ]);
   assert.equal((readme.match(new RegExp(starCopy.replaceAll('.', '\\.'), 'g')) || []).length, 1);
   assert.match(readme.trimEnd(), new RegExp(`${starCopy.replaceAll('.', '\\.')}\n?$`));
+  assert.doesNotMatch(readme, /benchmarking/i);
+  assert.match(readmeZh, /Codex 桌面端、Claude Code 或任何已有目录/);
+  assert.match(readmeZh, /你：帮我做一个简单的待办事项应用。/);
 });
 
 test('English and Simplified Chinese entry pages keep first-use commands and capability boundaries aligned', () => {
