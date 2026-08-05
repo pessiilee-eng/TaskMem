@@ -28,6 +28,7 @@
     "LICENSE",
     "PROTOCOL.md",
     "README.md",
+    "README.zh-CN.md",
     "SECURITY.md"
   ],
   "scripts": {

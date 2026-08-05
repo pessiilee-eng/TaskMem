@@ -56,6 +56,7 @@ const CANONICAL_PACKAGE_FILES = Object.freeze([
   'LICENSE',
   'PROTOCOL.md',
   'README.md',
+  'README.zh-CN.md',
   'SECURITY.md',
 ]);
 const CANONICAL_PACKAGE_BIN = Object.freeze({
