@@ -114,28 +114,31 @@ const NEW_PROJECT_COPY = Object.freeze({
     userMessage: 'You: Help me build a to-do app.',
     agentOffer: 'Agent: Enable TaskMem first?',
     enable: 'Enable TaskMem',
-    confirmStep: '02 · CONFIRM ONCE',
-    activationTitle: 'Recommended activation',
-    activationLines: [
-      'root        current workspace',
-      'agent_mode  single',
-      'controller  current agent',
-      'stage       planning',
-    ],
-    confirm: 'Confirm this proposal?',
-    activationProof: 'init ✓  validate ✓  readback ✓',
-    resumeStep: '03 · AFTER WORK, FRESH SESSION',
-    freshSession: 'Fresh supported-agent session',
+    confirmStep: '02 · REVIEW → ENABLE',
+    beforeLabel: 'BEFORE WRITING',
+    activationTitle: 'Review one proposal',
+    projectLabel: 'PROJECT',
+    projectValue: 'todo-app/',
+    activationSummary: 'single mode · current agent writes',
+    confirm: 'Confirm and enable',
+    readyTitle: 'TASKMEM READY',
+    activationProof: 'initialized · validated · read back',
+    resumeStep: '03 · NEW SESSION → RESTORE',
+    freshLabel: 'LATER, IN A FRESH SESSION',
+    freshSession: 'Send one message',
     resumeCommand: 'Continue',
-    restoredTitle: 'VERIFIED CHECKPOINT RESTORED',
-    labels: Object.freeze({ goal: 'goal', stage: 'stage', task: 'task', next: 'next' }),
+    returnLabel: 'TASKMEM RETURNS',
+    restoredTitle: 'WORK RESTORED',
+    restoredProject: 'Personal to-do app',
+    stageLabel: 'Now',
+    nextLabel: 'Next',
     footer: 'No silent initialization · no long setup prompt · exact init → validate → adapter readback',
     walkthrough: 'generated walkthrough',
   }),
   'zh-CN': Object.freeze({
     id: 'taskmem-new-project-zh-cn',
     title: '从 Codex 或 Claude Code 新项目到 TaskMem 验证恢复',
-    description: '三步流程示意：用户在简单待办应用项目中发出第一条消息后，Codex 或 Claude Code 提示一次启用；用户确认推荐配置；之后的新会话恢复经过核验的 checkpoint。',
+    description: '三步流程示意：用户在简单待办应用项目中发出第一条消息后，Codex 或 Claude Code 提示一次启用；用户检查并确认一次配置；之后的新会话恢复经过核验的 checkpoint。',
     headline: '一次简短启用，一次可靠开始。',
     subtitle: '在 Codex 或 Claude Code 中打开目录；TaskMem 会等待你的第一条消息。',
     firstStep: '01 · 第一条消息',
@@ -143,21 +146,24 @@ const NEW_PROJECT_COPY = Object.freeze({
     userMessage: '你：帮我做一个简单的待办应用。',
     agentOffer: 'Agent：要先启用 TaskMem 吗？',
     enable: '启用 TaskMem',
-    confirmStep: '02 · 确认一次',
-    activationTitle: '推荐配置',
-    activationLines: [
-      '目录        当前工作区',
-      '协作模式    single',
-      '主控        当前 Agent',
-      '阶段        planning',
-    ],
-    confirm: '确认这个方案？',
-    activationProof: '初始化 ✓  验证 ✓  回读 ✓',
-    resumeStep: '03 · 工作后，新会话',
-    freshSession: '全新的受支持 Agent 会话',
+    confirmStep: '02 · 检查 → 启用',
+    beforeLabel: '写入前',
+    activationTitle: '检查一次配置',
+    projectLabel: '当前项目',
+    projectValue: 'todo-app/',
+    activationSummary: 'single 模式 · 当前 Agent 写入',
+    confirm: '确认并启用',
+    readyTitle: 'TASKMEM 已就绪',
+    activationProof: '已初始化 · 已验证 · 已回读',
+    resumeStep: '03 · 新会话 → 恢复',
+    freshLabel: '稍后，在全新会话中',
+    freshSession: '你只需发送一句',
     resumeCommand: '继续',
-    restoredTitle: '已恢复核验通过的 CHECKPOINT',
-    labels: Object.freeze({ goal: '目标', stage: '阶段', task: '任务', next: '下一步' }),
+    returnLabel: 'TASKMEM 返回',
+    restoredTitle: '工作已恢复',
+    restoredProject: '个人待办应用',
+    stageLabel: '当前',
+    nextLabel: '下一步',
     footer: '不静默初始化 · 不要求冗长配置 · 精确执行 init → validate → adapter 回读',
     walkthrough: '生成的流程示意',
   }),
@@ -167,30 +173,15 @@ function newProjectSvg(evidence, language = 'en') {
   const copy = NEW_PROJECT_COPY[language];
   if (!copy) throw new Error(`Unsupported new-project demo language: ${language}`);
   const restored = evidence.restored;
-  const wrap = (value, width = 23) => {
-    const text = String(value).slice(0, width * 2 + 2);
-    const preferredBreak = text.length > width ? text.lastIndexOf(' ', width) : -1;
-    const breakAt = preferredBreak > 0 ? preferredBreak : Math.min(text.length, width);
-    return [text.slice(0, breakAt), text.slice(breakAt).trimStart()];
-  };
   const localizedValues = language === 'zh-CN'
     ? {
-      goal: '构建一个简单的个人待办应用',
       stage: '实现中',
       nextStep: '添加截止日期和筛选功能',
     }
     : {
-      goal: restored.project_goal,
       stage: restored.stage,
       nextStep: restored.next_step,
     };
-  const [goalFirst, goalSecond] = language === 'zh-CN'
-    ? [localizedValues.goal, '']
-    : wrap(localizedValues.goal);
-  const [nextStepFirst, nextStepSecond] = language === 'zh-CN'
-    ? [localizedValues.nextStep, '']
-    : wrap(localizedValues.nextStep);
-  const taskId = String(restored.active_task).split('/').pop().replace(/\.md$/, '');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="${copy.id}-title ${copy.id}-description">
   <title id="${copy.id}-title">${escapeXml(copy.title)}</title>
@@ -221,34 +212,34 @@ function newProjectSvg(evidence, language = 'en') {
 
     <text x="444" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.5">${escapeXml(copy.confirmStep)}</text>
     <rect x="444" y="234" width="312" height="340" rx="18" fill="#202629" stroke="#4A5559"/>
-    <text x="470" y="278" fill="#F4F7F5" font-size="18" font-weight="700">${escapeXml(copy.activationTitle)}</text>
-    <g fill="#C8D0CD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15">
-      <text x="470" y="318">${escapeXml(copy.activationLines[0])}</text>
-      <text x="470" y="350">${escapeXml(copy.activationLines[1])}</text>
-      <text x="470" y="382">${escapeXml(copy.activationLines[2])}</text>
-      <text x="470" y="414">${escapeXml(copy.activationLines[3])}</text>
-    </g>
-    <rect x="470" y="445" width="260" height="48" rx="13" fill="#2B3336" stroke="#D7FF3F"/>
-    <text x="600" y="475" text-anchor="middle" fill="#F4F7F5" font-size="16" font-weight="700">${escapeXml(copy.confirm)}</text>
-    <text x="470" y="535" fill="#73D89A" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">${escapeXml(copy.activationProof)}</text>
+    <text x="470" y="271" fill="#AEB8B5" font-size="11" font-weight="750" letter-spacing="1.2">${escapeXml(copy.beforeLabel)}</text>
+    <text x="470" y="303" fill="#F4F7F5" font-size="20" font-weight="760">${escapeXml(copy.activationTitle)}</text>
+    <text x="470" y="338" fill="#AEB8B5" font-size="11" font-weight="750" letter-spacing="1.1">${escapeXml(copy.projectLabel)}</text>
+    <text x="470" y="365" fill="#F4F7F5" font-size="17" font-weight="720">${escapeXml(copy.projectValue)}</text>
+    <text x="470" y="393" fill="#C8D0CD" font-size="14">${escapeXml(copy.activationSummary)}</text>
+    <rect x="470" y="415" width="260" height="48" rx="13" fill="#2B3336" stroke="#D7FF3F"/>
+    <text x="600" y="445" text-anchor="middle" fill="#F4F7F5" font-size="16" font-weight="750">${escapeXml(copy.confirm)}</text>
+    <path d="M600 475 V489" stroke="#768185" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M594 485 L600 492 L606 485" fill="none" stroke="#768185" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="600" y="519" text-anchor="middle" fill="#73D89A" font-size="16" font-weight="800">${escapeXml(copy.readyTitle)}</text>
+    <text x="600" y="545" text-anchor="middle" fill="#AEB8B5" font-size="13">${escapeXml(copy.activationProof)}</text>
 
     <path d="M771 403 H788" stroke="#768185" stroke-width="3" stroke-linecap="round"/>
     <path d="M784 397 L792 403 L784 409" fill="none" stroke="#768185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 
     <text x="808" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.2">${escapeXml(copy.resumeStep)}</text>
     <rect x="808" y="234" width="324" height="340" rx="18" fill="#202629" stroke="#4A5559"/>
-    <text x="834" y="278" fill="#F4F7F5" font-size="18" font-weight="700">${escapeXml(copy.freshSession)}</text>
-    <rect x="972" y="303" width="134" height="48" rx="16" fill="#D7FF3F"/>
-    <text x="1039" y="334" text-anchor="middle" fill="#111514" font-size="18" font-weight="800">${escapeXml(copy.resumeCommand)}</text>
-    <text x="834" y="386" fill="#73D89A" font-size="15" font-weight="750">${escapeXml(copy.restoredTitle)}</text>
-    <g fill="#C8D0CD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
-      <text x="834" y="421">${escapeXml(copy.labels.goal)}       ${escapeXml(goalFirst)}</text>
-      <text x="926" y="447">${escapeXml(goalSecond)}</text>
-      <text x="834" y="473">${escapeXml(copy.labels.stage)}      ${escapeXml(localizedValues.stage)}</text>
-      <text x="834" y="499">${escapeXml(copy.labels.task)}       ${escapeXml(taskId)}</text>
-      <text x="834" y="525">${escapeXml(copy.labels.next)}       ${escapeXml(nextStepFirst)}</text>
-      <text x="926" y="551">${escapeXml(nextStepSecond)}</text>
-    </g>
+    <text x="834" y="271" fill="#AEB8B5" font-size="11" font-weight="750" letter-spacing="1.1">${escapeXml(copy.freshLabel)}</text>
+    <text x="834" y="303" fill="#F4F7F5" font-size="20" font-weight="760">${escapeXml(copy.freshSession)}</text>
+    <rect x="866" y="323" width="208" height="50" rx="16" fill="#D7FF3F"/>
+    <text x="970" y="355" text-anchor="middle" fill="#111514" font-size="18" font-weight="800">${escapeXml(copy.resumeCommand)}</text>
+    <path d="M970 386 V400" stroke="#768185" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M964 396 L970 403 L976 396" fill="none" stroke="#768185" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="834" y="427" fill="#73D89A" font-size="11" font-weight="800" letter-spacing="1.1">${escapeXml(copy.returnLabel)}</text>
+    <text x="834" y="456" fill="#73D89A" font-size="18" font-weight="800">${escapeXml(copy.restoredTitle)}</text>
+    <text x="834" y="487" fill="#F4F7F5" font-size="17" font-weight="720">${escapeXml(copy.restoredProject)}</text>
+    <text x="834" y="518" fill="#AEB8B5" font-size="14">${escapeXml(copy.stageLabel)}  <tspan fill="#F4F7F5" font-weight="700">${escapeXml(localizedValues.stage)}</tspan></text>
+    <text x="834" y="547" fill="#AEB8B5" font-size="14">${escapeXml(copy.nextLabel)}  <tspan fill="#F4F7F5" font-weight="700">${escapeXml(localizedValues.nextStep)}</tspan></text>
   </g>
 
   <line x1="68" y1="612" x2="1132" y2="612" stroke="#3D4649"/>

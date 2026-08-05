@@ -203,16 +203,30 @@ test('packed artifact produces deterministic resume and sequential-collaboration
   assert.match(newProjectSvg, /Agent: Enable TaskMem first\?/);
   assert.doesNotMatch(newProjectSvg, /benchmarking/i);
   assert.doesNotMatch(newProjectSvg, /[一-龥]/);
-  assert.match(newProjectSvg, /Confirm this proposal\?/);
-  assert.match(newProjectSvg, /init ✓  validate ✓  readback ✓/);
-  assert.match(newProjectSvg, /AFTER WORK, FRESH SESSION/);
+  assert.match(newProjectSvg, /02 · REVIEW → ENABLE/);
+  assert.match(newProjectSvg, /BEFORE WRITING/);
+  assert.match(newProjectSvg, /Review one proposal/);
+  assert.match(newProjectSvg, /single mode · current agent writes/);
+  assert.match(newProjectSvg, /Confirm and enable/);
+  assert.match(newProjectSvg, /TASKMEM READY/);
+  assert.match(newProjectSvg, /initialized · validated · read back/);
+  assert.match(newProjectSvg, /03 · NEW SESSION → RESTORE/);
+  assert.match(newProjectSvg, /LATER, IN A FRESH SESSION/);
+  assert.match(newProjectSvg, /Send one message/);
   assert.match(newProjectSvg, />Continue</);
-  assert.match(newProjectSvg, /VERIFIED CHECKPOINT RESTORED/);
-  assert.match(newProjectSvg, /goal       Build a simple personal/);
-  assert.match(newProjectSvg, />to-do app</);
-  assert.match(newProjectSvg, /task       T-build-task-list/);
-  assert.match(newProjectSvg, /next       Add due dates and/);
-  assert.match(newProjectSvg, />filters</);
+  assert.match(newProjectSvg, /TASKMEM RETURNS/);
+  assert.match(newProjectSvg, /WORK RESTORED/);
+  assert.match(newProjectSvg, /Personal to-do app/);
+  assert.match(newProjectSvg, /Now.*implementation/);
+  assert.match(newProjectSvg, /Next.*Add due dates and filters/);
+  assert.doesNotMatch(newProjectSvg, /T-build-task-list|Recommended activation|Confirm this proposal/);
+  const englishFlow = [
+    'BEFORE WRITING', 'Review one proposal', 'Confirm and enable', 'TASKMEM READY',
+    'LATER, IN A FRESH SESSION', 'Send one message', 'Continue', 'TASKMEM RETURNS', 'WORK RESTORED',
+  ];
+  for (let index = 1; index < englishFlow.length; index += 1) {
+    assert.ok(newProjectSvg.indexOf(englishFlow[index - 1]) < newProjectSvg.indexOf(englishFlow[index]));
+  }
   assert.doesNotMatch(newProjectSvg, /artifact [a-f0-9]{12}/);
   assert.doesNotMatch(newProjectSvg, /<(?:image|foreignObject)\b/i);
 
@@ -222,8 +236,30 @@ test('packed artifact produces deterministic resume and sequential-collaboration
   assert.match(newProjectZhSvg, /你：帮我做一个简单的待办应用。/);
   assert.match(newProjectZhSvg, /Agent：要先启用 TaskMem 吗？/);
   assert.match(newProjectZhSvg, />启用 TaskMem</);
+  assert.match(newProjectZhSvg, /02 · 检查 → 启用/);
+  assert.match(newProjectZhSvg, /写入前/);
+  assert.match(newProjectZhSvg, /检查一次配置/);
+  assert.match(newProjectZhSvg, /确认并启用/);
+  assert.match(newProjectZhSvg, /TASKMEM 已就绪/);
+  assert.match(newProjectZhSvg, /已初始化 · 已验证 · 已回读/);
+  assert.match(newProjectZhSvg, /03 · 新会话 → 恢复/);
+  assert.match(newProjectZhSvg, /稍后，在全新会话中/);
+  assert.match(newProjectZhSvg, /你只需发送一句/);
   assert.match(newProjectZhSvg, />继续</);
+  assert.match(newProjectZhSvg, /TASKMEM 返回/);
+  assert.match(newProjectZhSvg, /工作已恢复/);
+  assert.match(newProjectZhSvg, /个人待办应用/);
+  assert.match(newProjectZhSvg, /当前.*实现中/);
+  assert.match(newProjectZhSvg, /下一步.*添加截止日期和筛选功能/);
   assert.match(newProjectZhSvg, /添加截止日期和筛选功能/);
+  assert.doesNotMatch(newProjectZhSvg, /T-build-task-list|推荐配置|确认这个方案/);
+  const chineseFlow = [
+    '写入前', '检查一次配置', '确认并启用', 'TASKMEM 已就绪',
+    '稍后，在全新会话中', '你只需发送一句', '继续', 'TASKMEM 返回', '工作已恢复',
+  ];
+  for (let index = 1; index < chineseFlow.length; index += 1) {
+    assert.ok(newProjectZhSvg.indexOf(chineseFlow[index - 1]) < newProjectZhSvg.indexOf(chineseFlow[index]));
+  }
   assert.doesNotMatch(newProjectZhSvg, /You:|Enable TaskMem|Confirm this proposal|FRESH SESSION/);
   assert.doesNotMatch(newProjectZhSvg, /<(?:image|foreignObject)\b/i);
 
