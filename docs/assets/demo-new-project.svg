@@ -1,64 +1,71 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="taskmem-new-project-title taskmem-new-project-description">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="860" viewBox="0 0 1200 860" role="img" aria-labelledby="taskmem-new-project-title taskmem-new-project-description">
   <title id="taskmem-new-project-title">From a new Codex or Claude Code project to verified TaskMem recovery</title>
-  <desc id="taskmem-new-project-description">A three-step illustrated workflow: after the first user message in a simple to-do app project, Codex or Claude Code offers one short opt-in, the user confirms recommended activation facts once, and a later fresh session restores a verified checkpoint.</desc>
-  <rect width="1200" height="720" rx="30" fill="#0B0D0E"/>
-  <rect x="36" y="34" width="1128" height="652" rx="22" fill="#15191B" stroke="#596367" stroke-width="2"/>
+  <desc id="taskmem-new-project-description">Two recognizable chat windows show the complete TaskMem flow in Codex or Claude Code: the first session enables TaskMem with one confirmation, and a fresh session restores the verified work after the user says Continue.</desc>
+  <rect width="1200" height="860" rx="30" fill="#0B0D0E"/>
+  <rect x="36" y="34" width="1128" height="792" rx="22" fill="#15191B" stroke="#596367" stroke-width="2"/>
   <rect x="68" y="66" width="116" height="30" rx="15" fill="#D7FF3F"/>
   <text x="126" y="87" text-anchor="middle" fill="#111514" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="14" font-weight="800">TASKMEM</text>
-  <text x="68" y="136" fill="#F4F7F5" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="34" font-weight="760">One short opt-in. One verified start.</text>
-  <text x="68" y="169" fill="#AEB8B5" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18">Open the folder in Codex or Claude Code. TaskMem waits for your first message.</text>
+  <text x="68" y="136" fill="#F4F7F5" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="34" font-weight="760">Two chats. One continuous project.</text>
+  <text x="68" y="169" fill="#AEB8B5" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18">The same simple flow works in Codex and Claude Code.</text>
 
   <g font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
-    <text x="68" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.5">01 · FIRST MESSAGE</text>
-    <rect x="68" y="234" width="324" height="340" rx="18" fill="#202629" stroke="#4A5559"/>
+    <text x="68" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.5">01 · FIRST SESSION</text>
+    <rect x="68" y="234" width="650" height="500" rx="18" fill="#202629" stroke="#4A5559"/>
     <circle cx="94" cy="260" r="6" fill="#FF706B"/>
     <circle cx="114" cy="260" r="6" fill="#F3C969"/>
     <circle cx="134" cy="260" r="6" fill="#73D89A"/>
-    <text x="94" y="303" fill="#F4F7F5" font-size="16" font-weight="700">Codex / Claude Code · todo-app/</text>
-    <text x="94" y="337" fill="#AEB8B5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15">.taskmem/READY  not found</text>
-    <rect x="92" y="367" width="276" height="76" rx="14" fill="#2B3336"/>
-    <text x="108" y="393" fill="#C8D0CD" font-size="14">You: Help me build a to-do app.</text>
-    <text x="108" y="418" fill="#F4F7F5" font-size="14" font-weight="650">Agent: Enable TaskMem first?</text>
-    <rect x="152" y="469" width="216" height="58" rx="17" fill="#D7FF3F"/>
-    <text x="260" y="505" text-anchor="middle" fill="#111514" font-size="16" font-weight="800">Enable TaskMem</text>
+    <text x="158" y="266" fill="#AEB8B5" font-size="13" font-weight="650">Codex / Claude Code · todo-app/</text>
 
-    <path d="M407 403 H424" stroke="#768185" stroke-width="3" stroke-linecap="round"/>
-    <path d="M420 397 L428 403 L420 409" fill="none" stroke="#768185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="690" y="302" text-anchor="end" fill="#AEB8B5" font-size="10" font-weight="800" letter-spacing="1">YOU</text>
+    <rect x="344" y="310" width="346" height="46" rx="16" fill="#D7FF3F"/>
+    <text x="669" y="339" text-anchor="end" fill="#111514" font-size="15" font-weight="720">Help me build a simple to-do app.</text>
 
-    <text x="444" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.5">02 · REVIEW → ENABLE</text>
-    <rect x="444" y="234" width="312" height="340" rx="18" fill="#202629" stroke="#4A5559"/>
-    <text x="470" y="271" fill="#AEB8B5" font-size="11" font-weight="750" letter-spacing="1.2">BEFORE WRITING</text>
-    <text x="470" y="303" fill="#F4F7F5" font-size="20" font-weight="760">Review one proposal</text>
-    <text x="470" y="338" fill="#AEB8B5" font-size="11" font-weight="750" letter-spacing="1.1">PROJECT</text>
-    <text x="470" y="365" fill="#F4F7F5" font-size="17" font-weight="720">todo-app/</text>
-    <text x="470" y="393" fill="#C8D0CD" font-size="14">single mode · current agent writes</text>
-    <rect x="470" y="415" width="260" height="48" rx="13" fill="#2B3336" stroke="#D7FF3F"/>
-    <text x="600" y="445" text-anchor="middle" fill="#F4F7F5" font-size="16" font-weight="750">Confirm and enable</text>
-    <path d="M600 475 V489" stroke="#768185" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="M594 485 L600 492 L606 485" fill="none" stroke="#768185" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="600" y="519" text-anchor="middle" fill="#73D89A" font-size="16" font-weight="800">TASKMEM READY</text>
-    <text x="600" y="545" text-anchor="middle" fill="#AEB8B5" font-size="13">initialized · validated · read back</text>
+    <text x="94" y="378" fill="#AEB8B5" font-size="10" font-weight="800" letter-spacing="1">AGENT</text>
+    <rect x="94" y="386" width="390" height="66" rx="16" fill="#2B3336"/>
+    <text x="112" y="412" fill="#F4F7F5" font-size="15" font-weight="690">TaskMem is not enabled here yet.</text>
+    <text x="112" y="436" fill="#C8D0CD" font-size="15">Enable it before I start?</text>
 
-    <path d="M771 403 H788" stroke="#768185" stroke-width="3" stroke-linecap="round"/>
-    <path d="M784 397 L792 403 L784 409" fill="none" stroke="#768185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="472" y="466" width="218" height="44" rx="15" fill="#D7FF3F"/>
+    <text x="669" y="494" text-anchor="end" fill="#111514" font-size="15" font-weight="800">Enable TaskMem</text>
 
-    <text x="808" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.2">03 · NEW SESSION → RESTORE</text>
-    <rect x="808" y="234" width="324" height="340" rx="18" fill="#202629" stroke="#4A5559"/>
-    <text x="834" y="271" fill="#AEB8B5" font-size="11" font-weight="750" letter-spacing="1.1">LATER, IN A FRESH SESSION</text>
-    <text x="834" y="303" fill="#F4F7F5" font-size="20" font-weight="760">Send one message</text>
-    <rect x="866" y="323" width="208" height="50" rx="16" fill="#D7FF3F"/>
-    <text x="970" y="355" text-anchor="middle" fill="#111514" font-size="18" font-weight="800">Continue</text>
-    <path d="M970 386 V400" stroke="#768185" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="M964 396 L970 403 L976 396" fill="none" stroke="#768185" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="834" y="427" fill="#73D89A" font-size="11" font-weight="800" letter-spacing="1.1">TASKMEM RETURNS</text>
-    <text x="834" y="456" fill="#73D89A" font-size="18" font-weight="800">WORK RESTORED</text>
-    <text x="834" y="487" fill="#F4F7F5" font-size="17" font-weight="720">Personal to-do app</text>
-    <text x="834" y="518" fill="#AEB8B5" font-size="14">Now  <tspan fill="#F4F7F5" font-weight="700">implementation</tspan></text>
-    <text x="834" y="547" fill="#AEB8B5" font-size="14">Next  <tspan fill="#F4F7F5" font-weight="700">Add due dates and filters</tspan></text>
+    <rect x="94" y="524" width="450" height="66" rx="16" fill="#2B3336"/>
+    <text x="112" y="550" fill="#F4F7F5" font-size="15" font-weight="690">I will use todo-app · single mode,</text>
+    <text x="112" y="574" fill="#C8D0CD" font-size="15">with this Agent in control. Confirm?</text>
+
+    <rect x="548" y="604" width="142" height="44" rx="15" fill="#D7FF3F"/>
+    <text x="669" y="632" text-anchor="end" fill="#111514" font-size="15" font-weight="800">Confirm</text>
+
+    <rect x="94" y="666" width="332" height="52" rx="16" fill="#173326" stroke="#4B9B69"/>
+    <text x="112" y="688" fill="#73D89A" font-size="15" font-weight="800">✓ TaskMem is ready</text>
+    <text x="112" y="708" fill="#B7C7BF" font-size="11">initialized · validated · read back</text>
+
+    <path d="M742 449 H770" stroke="#768185" stroke-width="3" stroke-linecap="round"/>
+    <path d="M766 442 L776 449 L766 456" fill="none" stroke="#768185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <text x="790" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.2">02 · FRESH SESSION</text>
+    <rect x="790" y="234" width="342" height="500" rx="18" fill="#202629" stroke="#4A5559"/>
+    <circle cx="816" cy="260" r="6" fill="#FF706B"/>
+    <circle cx="836" cy="260" r="6" fill="#F3C969"/>
+    <circle cx="856" cy="260" r="6" fill="#73D89A"/>
+    <text x="880" y="266" fill="#AEB8B5" font-size="13" font-weight="650">New Codex / Claude Code chat</text>
+
+    <text x="1106" y="316" text-anchor="end" fill="#AEB8B5" font-size="10" font-weight="800" letter-spacing="1">YOU</text>
+    <rect x="934" y="324" width="172" height="48" rx="16" fill="#D7FF3F"/>
+    <text x="1085" y="354" text-anchor="end" fill="#111514" font-size="17" font-weight="800">Continue</text>
+
+    <text x="816" y="398" fill="#AEB8B5" font-size="10" font-weight="800" letter-spacing="1">AGENT</text>
+    <rect x="816" y="406" width="290" height="214" rx="16" fill="#2B3336"/>
+    <text x="836" y="440" fill="#73D89A" font-size="18" font-weight="800">✓ Work restored</text>
+    <text x="836" y="477" fill="#F4F7F5" font-size="17" font-weight="740">Personal to-do app</text>
+    <line x1="836" y1="495" x2="1086" y2="495" stroke="#465054"/>
+    <text x="836" y="526" fill="#AEB8B5" font-size="13">Now</text>
+    <text x="1086" y="526" text-anchor="end" fill="#F4F7F5" font-size="14" font-weight="720">implementation</text>
+    <text x="836" y="558" fill="#AEB8B5" font-size="13">Next</text>
+    <text x="836" y="585" fill="#F4F7F5" font-size="14" font-weight="720">Add due dates and filters</text>
   </g>
 
-  <line x1="68" y1="612" x2="1132" y2="612" stroke="#3D4649"/>
-  <text x="68" y="648" fill="#C8D0CD" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="16">No silent initialization · no long setup prompt · exact init → validate → adapter readback</text>
-  <text x="1132" y="648" text-anchor="end" fill="#7F8B8F" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12">generated walkthrough</text>
+  <line x1="68" y1="766" x2="1132" y2="766" stroke="#3D4649"/>
+  <text x="68" y="808" fill="#C8D0CD" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="15">First chat: enable once. Later chats: continue from the verified checkpoint.</text>
+  <text x="1132" y="808" text-anchor="end" fill="#7F8B8F" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12">generated walkthrough</text>
 </svg>

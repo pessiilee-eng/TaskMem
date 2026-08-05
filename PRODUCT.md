@@ -1,5 +1,9 @@
 # TaskMem product context
 
+## Register
+
+brand
+
 ## Product
 
 TaskMem gives coding-agent projects a verified, project-owned checkpoint that can be recovered in a fresh session or handed to another supported agent without re-explaining the work.
@@ -41,7 +45,7 @@ Exact, calm, proof-first, and useful. Explain the human outcome before the mecha
 
 ## Visual direction
 
-Use recognizable developer work: an old terminal, a visibly fresh terminal, a single `继续` message, and recovered goal/stage/task/next-step facts. The visual should feel like a trustworthy technical field manual, not a generic AI dashboard. Avoid fabricated testimonials, decorative activity feeds, private paths, session identifiers, and project secrets.
+Use recognizable developer work: a first Codex or Claude Code conversation, a visibly fresh chat, a single `继续` message, and recovered goal/stage/task/next-step facts. The visual should feel like a trustworthy technical field manual, not a generic AI dashboard. Avoid fabricated testimonials, decorative activity feeds, private paths, session identifiers, and project secrets.
 
 ## Accessibility
 

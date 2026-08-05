@@ -106,65 +106,59 @@ const NEW_PROJECT_COPY = Object.freeze({
   en: Object.freeze({
     id: 'taskmem-new-project',
     title: 'From a new Codex or Claude Code project to verified TaskMem recovery',
-    description: 'A three-step illustrated workflow: after the first user message in a simple to-do app project, Codex or Claude Code offers one short opt-in, the user confirms recommended activation facts once, and a later fresh session restores a verified checkpoint.',
-    headline: 'One short opt-in. One verified start.',
-    subtitle: 'Open the folder in Codex or Claude Code. TaskMem waits for your first message.',
-    firstStep: '01 · FIRST MESSAGE',
-    readyMissing: '.taskmem/READY  not found',
-    userMessage: 'You: Help me build a to-do app.',
-    agentOffer: 'Agent: Enable TaskMem first?',
+    description: 'Two recognizable chat windows show the complete TaskMem flow in Codex or Claude Code: the first session enables TaskMem with one confirmation, and a fresh session restores the verified work after the user says Continue.',
+    headline: 'Two chats. One continuous project.',
+    subtitle: 'The same simple flow works in Codex and Claude Code.',
+    firstStep: '01 · FIRST SESSION',
+    firstSession: 'Codex / Claude Code · todo-app/',
+    userLabel: 'YOU',
+    agentLabel: 'AGENT',
+    userMessage: 'Help me build a simple to-do app.',
+    agentOfferLine1: 'TaskMem is not enabled here yet.',
+    agentOfferLine2: 'Enable it before I start?',
     enable: 'Enable TaskMem',
-    confirmStep: '02 · REVIEW → ENABLE',
-    beforeLabel: 'BEFORE WRITING',
-    activationTitle: 'Review one proposal',
-    projectLabel: 'PROJECT',
-    projectValue: 'todo-app/',
-    activationSummary: 'single mode · current agent writes',
-    confirm: 'Confirm and enable',
-    readyTitle: 'TASKMEM READY',
+    proposalLine1: 'I will use todo-app · single mode,',
+    proposalLine2: 'with this Agent in control. Confirm?',
+    confirm: 'Confirm',
+    readyTitle: '✓ TaskMem is ready',
     activationProof: 'initialized · validated · read back',
-    resumeStep: '03 · NEW SESSION → RESTORE',
-    freshLabel: 'LATER, IN A FRESH SESSION',
-    freshSession: 'Send one message',
+    resumeStep: '02 · FRESH SESSION',
+    freshSession: 'New Codex / Claude Code chat',
     resumeCommand: 'Continue',
-    returnLabel: 'TASKMEM RETURNS',
-    restoredTitle: 'WORK RESTORED',
+    restoredTitle: '✓ Work restored',
     restoredProject: 'Personal to-do app',
     stageLabel: 'Now',
     nextLabel: 'Next',
-    footer: 'No silent initialization · no long setup prompt · exact init → validate → adapter readback',
+    footer: 'First chat: enable once. Later chats: continue from the verified checkpoint.',
     walkthrough: 'generated walkthrough',
   }),
   'zh-CN': Object.freeze({
     id: 'taskmem-new-project-zh-cn',
     title: '从 Codex 或 Claude Code 新项目到 TaskMem 验证恢复',
-    description: '三步流程示意：用户在简单待办应用项目中发出第一条消息后，Codex 或 Claude Code 提示一次启用；用户检查并确认一次配置；之后的新会话恢复经过核验的 checkpoint。',
-    headline: '一次简短启用，一次可靠开始。',
-    subtitle: '在 Codex 或 Claude Code 中打开目录；TaskMem 会等待你的第一条消息。',
-    firstStep: '01 · 第一条消息',
-    readyMissing: '.taskmem/READY  未找到',
-    userMessage: '你：帮我做一个简单的待办应用。',
-    agentOffer: 'Agent：要先启用 TaskMem 吗？',
+    description: '两个清晰的聊天窗口展示 Codex 或 Claude Code 中的完整 TaskMem 流程：第一次会话确认并启用，之后的新会话中用户只说继续，Agent 就恢复经过核验的工作。',
+    headline: '两个会话，一项工作不断档。',
+    subtitle: 'Codex 和 Claude Code 都按同一套简单流程工作。',
+    firstStep: '01 · 第一次会话',
+    firstSession: 'Codex / Claude Code · todo-app/',
+    userLabel: '你',
+    agentLabel: 'AGENT',
+    userMessage: '帮我做一个简单的待办应用。',
+    agentOfferLine1: '这个项目还没有启用 TaskMem。',
+    agentOfferLine2: '要先启用再开始吗？',
     enable: '启用 TaskMem',
-    confirmStep: '02 · 检查 → 启用',
-    beforeLabel: '写入前',
-    activationTitle: '检查一次配置',
-    projectLabel: '当前项目',
-    projectValue: 'todo-app/',
-    activationSummary: 'single 模式 · 当前 Agent 写入',
-    confirm: '确认并启用',
-    readyTitle: 'TASKMEM 已就绪',
+    proposalLine1: '我会使用 todo-app · single 模式，',
+    proposalLine2: '由当前 Agent 主控。确认这样启用吗？',
+    confirm: '确认',
+    readyTitle: '✓ TaskMem 已就绪',
     activationProof: '已初始化 · 已验证 · 已回读',
-    resumeStep: '03 · 新会话 → 恢复',
-    freshLabel: '稍后，在全新会话中',
-    freshSession: '你只需发送一句',
+    resumeStep: '02 · 全新会话',
+    freshSession: '新的 Codex / Claude Code 聊天',
     resumeCommand: '继续',
-    returnLabel: 'TASKMEM 返回',
-    restoredTitle: '工作已恢复',
+    restoredTitle: '✓ 工作已恢复',
     restoredProject: '个人待办应用',
     stageLabel: '当前',
     nextLabel: '下一步',
-    footer: '不静默初始化 · 不要求冗长配置 · 精确执行 init → validate → adapter 回读',
+    footer: '第一次聊天启用一次；之后的新会话从已验证 checkpoint 继续。',
     walkthrough: '生成的流程示意',
   }),
 });
@@ -183,11 +177,11 @@ function newProjectSvg(evidence, language = 'en') {
       nextStep: restored.next_step,
     };
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="${copy.id}-title ${copy.id}-description">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="860" viewBox="0 0 1200 860" role="img" aria-labelledby="${copy.id}-title ${copy.id}-description">
   <title id="${copy.id}-title">${escapeXml(copy.title)}</title>
   <desc id="${copy.id}-description">${escapeXml(copy.description)}</desc>
-  <rect width="1200" height="720" rx="30" fill="#0B0D0E"/>
-  <rect x="36" y="34" width="1128" height="652" rx="22" fill="#15191B" stroke="#596367" stroke-width="2"/>
+  <rect width="1200" height="860" rx="30" fill="#0B0D0E"/>
+  <rect x="36" y="34" width="1128" height="792" rx="22" fill="#15191B" stroke="#596367" stroke-width="2"/>
   <rect x="68" y="66" width="116" height="30" rx="15" fill="#D7FF3F"/>
   <text x="126" y="87" text-anchor="middle" fill="#111514" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="14" font-weight="800">TASKMEM</text>
   <text x="68" y="136" fill="#F4F7F5" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="34" font-weight="760">${escapeXml(copy.headline)}</text>
@@ -195,56 +189,63 @@ function newProjectSvg(evidence, language = 'en') {
 
   <g font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
     <text x="68" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.5">${escapeXml(copy.firstStep)}</text>
-    <rect x="68" y="234" width="324" height="340" rx="18" fill="#202629" stroke="#4A5559"/>
+    <rect x="68" y="234" width="650" height="500" rx="18" fill="#202629" stroke="#4A5559"/>
     <circle cx="94" cy="260" r="6" fill="#FF706B"/>
     <circle cx="114" cy="260" r="6" fill="#F3C969"/>
     <circle cx="134" cy="260" r="6" fill="#73D89A"/>
-    <text x="94" y="303" fill="#F4F7F5" font-size="16" font-weight="700">Codex / Claude Code · todo-app/</text>
-    <text x="94" y="337" fill="#AEB8B5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15">${escapeXml(copy.readyMissing)}</text>
-    <rect x="92" y="367" width="276" height="76" rx="14" fill="#2B3336"/>
-    <text x="108" y="393" fill="#C8D0CD" font-size="14">${escapeXml(copy.userMessage)}</text>
-    <text x="108" y="418" fill="#F4F7F5" font-size="14" font-weight="650">${escapeXml(copy.agentOffer)}</text>
-    <rect x="152" y="469" width="216" height="58" rx="17" fill="#D7FF3F"/>
-    <text x="260" y="505" text-anchor="middle" fill="#111514" font-size="16" font-weight="800">${escapeXml(copy.enable)}</text>
+    <text x="158" y="266" fill="#AEB8B5" font-size="13" font-weight="650">${escapeXml(copy.firstSession)}</text>
 
-    <path d="M407 403 H424" stroke="#768185" stroke-width="3" stroke-linecap="round"/>
-    <path d="M420 397 L428 403 L420 409" fill="none" stroke="#768185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="690" y="302" text-anchor="end" fill="#AEB8B5" font-size="10" font-weight="800" letter-spacing="1">${escapeXml(copy.userLabel)}</text>
+    <rect x="344" y="310" width="346" height="46" rx="16" fill="#D7FF3F"/>
+    <text x="669" y="339" text-anchor="end" fill="#111514" font-size="15" font-weight="720">${escapeXml(copy.userMessage)}</text>
 
-    <text x="444" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.5">${escapeXml(copy.confirmStep)}</text>
-    <rect x="444" y="234" width="312" height="340" rx="18" fill="#202629" stroke="#4A5559"/>
-    <text x="470" y="271" fill="#AEB8B5" font-size="11" font-weight="750" letter-spacing="1.2">${escapeXml(copy.beforeLabel)}</text>
-    <text x="470" y="303" fill="#F4F7F5" font-size="20" font-weight="760">${escapeXml(copy.activationTitle)}</text>
-    <text x="470" y="338" fill="#AEB8B5" font-size="11" font-weight="750" letter-spacing="1.1">${escapeXml(copy.projectLabel)}</text>
-    <text x="470" y="365" fill="#F4F7F5" font-size="17" font-weight="720">${escapeXml(copy.projectValue)}</text>
-    <text x="470" y="393" fill="#C8D0CD" font-size="14">${escapeXml(copy.activationSummary)}</text>
-    <rect x="470" y="415" width="260" height="48" rx="13" fill="#2B3336" stroke="#D7FF3F"/>
-    <text x="600" y="445" text-anchor="middle" fill="#F4F7F5" font-size="16" font-weight="750">${escapeXml(copy.confirm)}</text>
-    <path d="M600 475 V489" stroke="#768185" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="M594 485 L600 492 L606 485" fill="none" stroke="#768185" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="600" y="519" text-anchor="middle" fill="#73D89A" font-size="16" font-weight="800">${escapeXml(copy.readyTitle)}</text>
-    <text x="600" y="545" text-anchor="middle" fill="#AEB8B5" font-size="13">${escapeXml(copy.activationProof)}</text>
+    <text x="94" y="378" fill="#AEB8B5" font-size="10" font-weight="800" letter-spacing="1">${escapeXml(copy.agentLabel)}</text>
+    <rect x="94" y="386" width="390" height="66" rx="16" fill="#2B3336"/>
+    <text x="112" y="412" fill="#F4F7F5" font-size="15" font-weight="690">${escapeXml(copy.agentOfferLine1)}</text>
+    <text x="112" y="436" fill="#C8D0CD" font-size="15">${escapeXml(copy.agentOfferLine2)}</text>
 
-    <path d="M771 403 H788" stroke="#768185" stroke-width="3" stroke-linecap="round"/>
-    <path d="M784 397 L792 403 L784 409" fill="none" stroke="#768185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="472" y="466" width="218" height="44" rx="15" fill="#D7FF3F"/>
+    <text x="669" y="494" text-anchor="end" fill="#111514" font-size="15" font-weight="800">${escapeXml(copy.enable)}</text>
 
-    <text x="808" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.2">${escapeXml(copy.resumeStep)}</text>
-    <rect x="808" y="234" width="324" height="340" rx="18" fill="#202629" stroke="#4A5559"/>
-    <text x="834" y="271" fill="#AEB8B5" font-size="11" font-weight="750" letter-spacing="1.1">${escapeXml(copy.freshLabel)}</text>
-    <text x="834" y="303" fill="#F4F7F5" font-size="20" font-weight="760">${escapeXml(copy.freshSession)}</text>
-    <rect x="866" y="323" width="208" height="50" rx="16" fill="#D7FF3F"/>
-    <text x="970" y="355" text-anchor="middle" fill="#111514" font-size="18" font-weight="800">${escapeXml(copy.resumeCommand)}</text>
-    <path d="M970 386 V400" stroke="#768185" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="M964 396 L970 403 L976 396" fill="none" stroke="#768185" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="834" y="427" fill="#73D89A" font-size="11" font-weight="800" letter-spacing="1.1">${escapeXml(copy.returnLabel)}</text>
-    <text x="834" y="456" fill="#73D89A" font-size="18" font-weight="800">${escapeXml(copy.restoredTitle)}</text>
-    <text x="834" y="487" fill="#F4F7F5" font-size="17" font-weight="720">${escapeXml(copy.restoredProject)}</text>
-    <text x="834" y="518" fill="#AEB8B5" font-size="14">${escapeXml(copy.stageLabel)}  <tspan fill="#F4F7F5" font-weight="700">${escapeXml(localizedValues.stage)}</tspan></text>
-    <text x="834" y="547" fill="#AEB8B5" font-size="14">${escapeXml(copy.nextLabel)}  <tspan fill="#F4F7F5" font-weight="700">${escapeXml(localizedValues.nextStep)}</tspan></text>
+    <rect x="94" y="524" width="450" height="66" rx="16" fill="#2B3336"/>
+    <text x="112" y="550" fill="#F4F7F5" font-size="15" font-weight="690">${escapeXml(copy.proposalLine1)}</text>
+    <text x="112" y="574" fill="#C8D0CD" font-size="15">${escapeXml(copy.proposalLine2)}</text>
+
+    <rect x="548" y="604" width="142" height="44" rx="15" fill="#D7FF3F"/>
+    <text x="669" y="632" text-anchor="end" fill="#111514" font-size="15" font-weight="800">${escapeXml(copy.confirm)}</text>
+
+    <rect x="94" y="666" width="332" height="52" rx="16" fill="#173326" stroke="#4B9B69"/>
+    <text x="112" y="688" fill="#73D89A" font-size="15" font-weight="800">${escapeXml(copy.readyTitle)}</text>
+    <text x="112" y="708" fill="#B7C7BF" font-size="11">${escapeXml(copy.activationProof)}</text>
+
+    <path d="M742 449 H770" stroke="#768185" stroke-width="3" stroke-linecap="round"/>
+    <path d="M766 442 L776 449 L766 456" fill="none" stroke="#768185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <text x="790" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.2">${escapeXml(copy.resumeStep)}</text>
+    <rect x="790" y="234" width="342" height="500" rx="18" fill="#202629" stroke="#4A5559"/>
+    <circle cx="816" cy="260" r="6" fill="#FF706B"/>
+    <circle cx="836" cy="260" r="6" fill="#F3C969"/>
+    <circle cx="856" cy="260" r="6" fill="#73D89A"/>
+    <text x="880" y="266" fill="#AEB8B5" font-size="13" font-weight="650">${escapeXml(copy.freshSession)}</text>
+
+    <text x="1106" y="316" text-anchor="end" fill="#AEB8B5" font-size="10" font-weight="800" letter-spacing="1">${escapeXml(copy.userLabel)}</text>
+    <rect x="934" y="324" width="172" height="48" rx="16" fill="#D7FF3F"/>
+    <text x="1085" y="354" text-anchor="end" fill="#111514" font-size="17" font-weight="800">${escapeXml(copy.resumeCommand)}</text>
+
+    <text x="816" y="398" fill="#AEB8B5" font-size="10" font-weight="800" letter-spacing="1">${escapeXml(copy.agentLabel)}</text>
+    <rect x="816" y="406" width="290" height="214" rx="16" fill="#2B3336"/>
+    <text x="836" y="440" fill="#73D89A" font-size="18" font-weight="800">${escapeXml(copy.restoredTitle)}</text>
+    <text x="836" y="477" fill="#F4F7F5" font-size="17" font-weight="740">${escapeXml(copy.restoredProject)}</text>
+    <line x1="836" y1="495" x2="1086" y2="495" stroke="#465054"/>
+    <text x="836" y="526" fill="#AEB8B5" font-size="13">${escapeXml(copy.stageLabel)}</text>
+    <text x="1086" y="526" text-anchor="end" fill="#F4F7F5" font-size="14" font-weight="720">${escapeXml(localizedValues.stage)}</text>
+    <text x="836" y="558" fill="#AEB8B5" font-size="13">${escapeXml(copy.nextLabel)}</text>
+    <text x="836" y="585" fill="#F4F7F5" font-size="14" font-weight="720">${escapeXml(localizedValues.nextStep)}</text>
   </g>
 
-  <line x1="68" y1="612" x2="1132" y2="612" stroke="#3D4649"/>
-  <text x="68" y="648" fill="#C8D0CD" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="16">${escapeXml(copy.footer)}</text>
-  <text x="1132" y="648" text-anchor="end" fill="#7F8B8F" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12">${escapeXml(copy.walkthrough)}</text>
+  <line x1="68" y1="766" x2="1132" y2="766" stroke="#3D4649"/>
+  <text x="68" y="808" fill="#C8D0CD" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="15">${escapeXml(copy.footer)}</text>
+  <text x="1132" y="808" text-anchor="end" fill="#7F8B8F" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12">${escapeXml(copy.walkthrough)}</text>
 </svg>
 `;
 }

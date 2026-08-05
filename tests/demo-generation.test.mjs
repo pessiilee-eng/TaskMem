@@ -199,30 +199,32 @@ test('packed artifact produces deterministic resume and sequential-collaboration
   assert.match(newProjectSvg, /<title\b[^>]*>[^<]+<\/title>/);
   assert.match(newProjectSvg, /<desc\b[^>]*>[^<]+<\/desc>/);
   assert.match(newProjectSvg, /Codex \/ Claude Code · todo-app\//);
-  assert.match(newProjectSvg, /You: Help me build a to-do app\./);
-  assert.match(newProjectSvg, /Agent: Enable TaskMem first\?/);
+  assert.match(newProjectSvg, /Help me build a simple to-do app\./);
+  assert.match(newProjectSvg, /TaskMem is not enabled here yet\./);
+  assert.match(newProjectSvg, /Enable it before I start\?/);
   assert.doesNotMatch(newProjectSvg, /benchmarking/i);
   assert.doesNotMatch(newProjectSvg, /[一-龥]/);
-  assert.match(newProjectSvg, /02 · REVIEW → ENABLE/);
-  assert.match(newProjectSvg, /BEFORE WRITING/);
-  assert.match(newProjectSvg, /Review one proposal/);
-  assert.match(newProjectSvg, /single mode · current agent writes/);
-  assert.match(newProjectSvg, /Confirm and enable/);
-  assert.match(newProjectSvg, /TASKMEM READY/);
+  assert.match(newProjectSvg, /01 · FIRST SESSION/);
+  assert.match(newProjectSvg, />Enable TaskMem</);
+  assert.match(newProjectSvg, /I will use todo-app · single mode/);
+  assert.match(newProjectSvg, /with this Agent in control\. Confirm\?/);
+  assert.match(newProjectSvg, />Confirm</);
+  assert.match(newProjectSvg, /✓ TaskMem is ready/);
   assert.match(newProjectSvg, /initialized · validated · read back/);
-  assert.match(newProjectSvg, /03 · NEW SESSION → RESTORE/);
-  assert.match(newProjectSvg, /LATER, IN A FRESH SESSION/);
-  assert.match(newProjectSvg, /Send one message/);
+  assert.match(newProjectSvg, /02 · FRESH SESSION/);
+  assert.match(newProjectSvg, /New Codex \/ Claude Code chat/);
   assert.match(newProjectSvg, />Continue</);
-  assert.match(newProjectSvg, /TASKMEM RETURNS/);
-  assert.match(newProjectSvg, /WORK RESTORED/);
+  assert.match(newProjectSvg, /✓ Work restored/);
   assert.match(newProjectSvg, /Personal to-do app/);
-  assert.match(newProjectSvg, /Now.*implementation/);
-  assert.match(newProjectSvg, /Next.*Add due dates and filters/);
+  assert.match(newProjectSvg, /Now/);
+  assert.match(newProjectSvg, /implementation/);
+  assert.match(newProjectSvg, /Next/);
+  assert.match(newProjectSvg, /Add due dates and filters/);
   assert.doesNotMatch(newProjectSvg, /T-build-task-list|Recommended activation|Confirm this proposal/);
   const englishFlow = [
-    'BEFORE WRITING', 'Review one proposal', 'Confirm and enable', 'TASKMEM READY',
-    'LATER, IN A FRESH SESSION', 'Send one message', 'Continue', 'TASKMEM RETURNS', 'WORK RESTORED',
+    '01 · FIRST SESSION', 'Help me build a simple to-do app.', 'TaskMem is not enabled here yet.',
+    '>Enable TaskMem</', 'I will use todo-app · single mode,', '>Confirm</', '✓ TaskMem is ready',
+    '02 · FRESH SESSION', '>Continue</', '✓ Work restored',
   ];
   for (let index = 1; index < englishFlow.length; index += 1) {
     assert.ok(newProjectSvg.indexOf(englishFlow[index - 1]) < newProjectSvg.indexOf(englishFlow[index]));
@@ -233,34 +235,35 @@ test('packed artifact produces deterministic resume and sequential-collaboration
   assert.match(newProjectZhSvg, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
   assert.match(newProjectZhSvg, /<svg\b[^>]*role="img"/);
   assert.match(newProjectZhSvg, /Codex \/ Claude Code · todo-app\//);
-  assert.match(newProjectZhSvg, /你：帮我做一个简单的待办应用。/);
-  assert.match(newProjectZhSvg, /Agent：要先启用 TaskMem 吗？/);
+  assert.match(newProjectZhSvg, /帮我做一个简单的待办应用。/);
+  assert.match(newProjectZhSvg, /这个项目还没有启用 TaskMem。/);
+  assert.match(newProjectZhSvg, /要先启用再开始吗？/);
   assert.match(newProjectZhSvg, />启用 TaskMem</);
-  assert.match(newProjectZhSvg, /02 · 检查 → 启用/);
-  assert.match(newProjectZhSvg, /写入前/);
-  assert.match(newProjectZhSvg, /检查一次配置/);
-  assert.match(newProjectZhSvg, /确认并启用/);
-  assert.match(newProjectZhSvg, /TASKMEM 已就绪/);
+  assert.match(newProjectZhSvg, /01 · 第一次会话/);
+  assert.match(newProjectZhSvg, /我会使用 todo-app · single 模式/);
+  assert.match(newProjectZhSvg, /由当前 Agent 主控。确认这样启用吗？/);
+  assert.match(newProjectZhSvg, />确认</);
+  assert.match(newProjectZhSvg, /✓ TaskMem 已就绪/);
   assert.match(newProjectZhSvg, /已初始化 · 已验证 · 已回读/);
-  assert.match(newProjectZhSvg, /03 · 新会话 → 恢复/);
-  assert.match(newProjectZhSvg, /稍后，在全新会话中/);
-  assert.match(newProjectZhSvg, /你只需发送一句/);
+  assert.match(newProjectZhSvg, /02 · 全新会话/);
+  assert.match(newProjectZhSvg, /新的 Codex \/ Claude Code 聊天/);
   assert.match(newProjectZhSvg, />继续</);
-  assert.match(newProjectZhSvg, /TASKMEM 返回/);
-  assert.match(newProjectZhSvg, /工作已恢复/);
+  assert.match(newProjectZhSvg, /✓ 工作已恢复/);
   assert.match(newProjectZhSvg, /个人待办应用/);
-  assert.match(newProjectZhSvg, /当前.*实现中/);
-  assert.match(newProjectZhSvg, /下一步.*添加截止日期和筛选功能/);
+  assert.match(newProjectZhSvg, /当前/);
+  assert.match(newProjectZhSvg, /实现中/);
+  assert.match(newProjectZhSvg, /下一步/);
   assert.match(newProjectZhSvg, /添加截止日期和筛选功能/);
   assert.doesNotMatch(newProjectZhSvg, /T-build-task-list|推荐配置|确认这个方案/);
   const chineseFlow = [
-    '写入前', '检查一次配置', '确认并启用', 'TASKMEM 已就绪',
-    '稍后，在全新会话中', '你只需发送一句', '继续', 'TASKMEM 返回', '工作已恢复',
+    '01 · 第一次会话', '帮我做一个简单的待办应用。', '这个项目还没有启用 TaskMem。',
+    '>启用 TaskMem</', '我会使用 todo-app · single 模式，', '>确认</', '✓ TaskMem 已就绪',
+    '02 · 全新会话', '>继续</', '✓ 工作已恢复',
   ];
   for (let index = 1; index < chineseFlow.length; index += 1) {
     assert.ok(newProjectZhSvg.indexOf(chineseFlow[index - 1]) < newProjectZhSvg.indexOf(chineseFlow[index]));
   }
-  assert.doesNotMatch(newProjectZhSvg, /You:|Enable TaskMem|Confirm this proposal|FRESH SESSION/);
+  assert.doesNotMatch(newProjectZhSvg, /Help me build|Enable TaskMem|Work restored|FRESH SESSION/);
   assert.doesNotMatch(newProjectZhSvg, /<(?:image|foreignObject)\b/i);
 
   for (const value of first.values()) assertSafePresentation(String(value));
