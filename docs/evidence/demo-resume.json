@@ -4,7 +4,7 @@
   "demo": "durable-resume",
   "artifact": {
     "name": "taskmem-0.1.0.tgz",
-    "sha256": "bfe6fdc493c024aa5d2549d0e571bf16cf63f5adc40f8be00f9d0fc2379813ad"
+    "sha256": "88a9609b5553a9456ea3c818c5fd50d7fdbafa6a30575dd152f03295f322c69d"
   },
   "title": "Simple to-do app resumed from a fresh Codex adapter process",
   "activation": {
@@ -17,7 +17,7 @@
   "transcript": {
     "adapter": "codex",
     "user_utterances": [
-      "继续"
+      "Continue"
     ]
   },
   "commands": [
@@ -76,7 +76,7 @@
       "transcript": {
         "adapter": "codex",
         "user_utterances": [
-          "继续"
+          "Continue"
         ]
       }
     }
@@ -201,10 +201,10 @@
       "name": "fresh process transcript contains only the continue utterance",
       "passed": true,
       "actual": [
-        "继续"
+        "Continue"
       ],
       "expected": [
-        "继续"
+        "Continue"
       ]
     }
   ]

@@ -21,8 +21,7 @@
     <text x="108" y="393" fill="#C8D0CD" font-size="14">You: Help me build a to-do app.</text>
     <text x="108" y="418" fill="#F4F7F5" font-size="14" font-weight="650">Agent: Enable TaskMem first?</text>
     <rect x="152" y="469" width="216" height="58" rx="17" fill="#D7FF3F"/>
-    <text x="260" y="493" text-anchor="middle" fill="#111514" font-size="16" font-weight="800">Enable TaskMem</text>
-    <text x="260" y="515" text-anchor="middle" fill="#111514" font-size="13" font-weight="700">启用 TaskMem</text>
+    <text x="260" y="505" text-anchor="middle" fill="#111514" font-size="16" font-weight="800">Enable TaskMem</text>
 
     <path d="M407 403 H424" stroke="#768185" stroke-width="3" stroke-linecap="round"/>
     <path d="M420 397 L428 403 L420 409" fill="none" stroke="#768185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -47,7 +46,7 @@
     <rect x="808" y="234" width="324" height="340" rx="18" fill="#202629" stroke="#4A5559"/>
     <text x="834" y="278" fill="#F4F7F5" font-size="18" font-weight="700">Fresh supported-agent session</text>
     <rect x="972" y="303" width="134" height="48" rx="16" fill="#D7FF3F"/>
-    <text x="1039" y="334" text-anchor="middle" fill="#111514" font-size="18" font-weight="800">继续</text>
+    <text x="1039" y="334" text-anchor="middle" fill="#111514" font-size="18" font-weight="800">Continue</text>
     <text x="834" y="386" fill="#73D89A" font-size="15" font-weight="750">VERIFIED CHECKPOINT RESTORED</text>
     <g fill="#C8D0CD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
       <text x="834" y="421">goal       Build a simple personal</text>

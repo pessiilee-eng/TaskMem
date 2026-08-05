@@ -4,7 +4,7 @@ English · [简体中文](README.zh-CN.md)
 
 Resume the work, not the explanation.
 
-TaskMem gives a coding-agent project a verified, project-owned checkpoint. Open a fresh Codex, Claude Code, or Hermes session, say only `Continue` or `继续`, and recover the goal, stage, active task, status, and next step without reconstructing them from chat memory.
+TaskMem gives a coding-agent project a verified, project-owned checkpoint. Open a fresh Codex, Claude Code, or Hermes session, say only `Continue`, and recover the goal, stage, active task, status, and next step without reconstructing them from chat memory.
 
 ![From a new project to a verified fresh-session resume](docs/assets/demo-new-project.svg)
 
@@ -40,7 +40,7 @@ Codex or Claude Code: This project has not enabled TaskMem.
 You: Enable TaskMem
 ```
 
-If you already want TaskMem, send `Enable TaskMem` as the first message and skip the offer. `启用 TaskMem` is the equivalent Chinese trigger. The agent uses the current canonical project root, infers the project name and current goal/stage/next step, recommends `agent_mode=single` and the current agent as controller, asks only for facts it cannot safely infer, and shows the complete proposal once. Confirm that single proposal; the agent then initializes, validates, and reads the facts back.
+If you already want TaskMem, send `Enable TaskMem` as the first message and skip the offer. The agent uses the current canonical project root, infers the project name and current goal/stage/next step, recommends `agent_mode=single` and the current agent as controller, asks only for facts it cannot safely infer, and shows the complete proposal once. Confirm that single proposal; the agent then initializes, validates, and reads the facts back.
 
 The success signal is all three of these, not an empty folder or a partial command:
 
@@ -70,7 +70,7 @@ Start a fresh supported-agent session inside a project that has `.taskmem/READY`
 Continue
 ```
 
-`继续` is the equivalent Chinese trigger. Both are Agent-policy conventions. The SessionStart integration supplies a bounded recovery envelope; the agent must use the verified readback rather than guess from conversation memory.
+This is an Agent-policy convention. The SessionStart integration supplies a bounded recovery envelope; the agent must use the verified readback rather than guess from conversation memory.
 
 Inspect the runtime and integrations at any time:
 

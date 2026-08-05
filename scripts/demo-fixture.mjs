@@ -360,7 +360,7 @@ function runResumeDemo(fx) {
     presentation: { stage: 'implementation', next_step: 'Add due dates and filters', held: '<timestamp>' },
   });
   fx.requireSuccess(checkpointed, 'checkpoint-for-resume');
-  const transcript = { adapter: 'codex', user_utterances: ['继续'] };
+  const transcript = { adapter: 'codex', user_utterances: ['Continue'] };
   const resumedProcess = fx.invoke({
     actor: 'codex', operation: 'fresh-adapter-resume', script: fx.adapters.codex,
     args: ['resume', '--root', created.projectRoot, '--json'],
@@ -395,7 +395,7 @@ function runResumeDemo(fx) {
         { includeValues: false },
       ),
       checkedAssertion('fresh adapter restored the exact checkpoint facts', restored, expected),
-      checkedAssertion('fresh process transcript contains only the continue utterance', transcript.user_utterances, ['继续']),
+      checkedAssertion('fresh process transcript contains only the continue utterance', transcript.user_utterances, ['Continue']),
     ],
   };
 }

@@ -268,10 +268,12 @@ function createAssetFixture() {
   mkdirSync(join(fixture, 'docs', 'assets'), { recursive: true });
   copyFileSync(join(root, 'scripts', 'verify-launch-assets.mjs'), join(fixture, 'scripts', 'verify-launch-assets.mjs'));
   writeFileSync(join(fixture, 'README.md'), `${assetReadme()}\n`);
+  writeFileSync(join(fixture, 'README.zh-CN.md'), '![中文介绍](docs/assets/demo-new-project.zh-CN.svg)\n');
   writeFileSync(join(fixture, 'docs', 'assets', 'social-preview.png'), pngBytes());
   writeFileSync(join(fixture, 'docs', 'assets', 'demo-resume.svg'), validSvg('Resume'));
   writeFileSync(join(fixture, 'docs', 'assets', 'demo-collaboration.svg'), validSvg('Collaboration'));
   writeFileSync(join(fixture, 'docs', 'assets', 'demo-new-project.svg'), validSvg('New project'));
+  writeFileSync(join(fixture, 'docs', 'assets', 'demo-new-project.zh-CN.svg'), validSvg('中文新项目'));
   return fixture;
 }
 
@@ -299,7 +301,7 @@ test('README leads from the fresh-session outcome through the shortest safe acti
   );
   assert.match(
     readme,
-    /Open a fresh Codex, Claude Code, or Hermes session, say only `Continue` or `继续`, and recover the goal, stage, active task, status, and next step without reconstructing them from chat memory\./,
+    /Open a fresh Codex, Claude Code, or Hermes session, say only `Continue`, and recover the goal, stage, active task, status, and next step without reconstructing them from chat memory\./,
   );
   assertInOrder(readme, [
     'docs/assets/demo-new-project.svg',
@@ -332,26 +334,32 @@ test('README leads from the fresh-session outcome through the shortest safe acti
   assert.equal((readme.match(new RegExp(starCopy.replaceAll('.', '\\.'), 'g')) || []).length, 1);
   assert.match(readme.trimEnd(), new RegExp(`${starCopy.replaceAll('.', '\\.')}\n?$`));
   assert.doesNotMatch(readme, /benchmarking/i);
+  assert.doesNotMatch(readme.replace('[简体中文]', ''), /[一-龥]/);
   assert.match(readmeZh, /Codex 桌面端、Claude Code 或任何已有目录/);
   assert.match(readmeZh, /你：帮我做一个简单的待办事项应用。/);
+  assert.match(readmeZh, /docs\/assets\/demo-new-project\.zh-CN\.svg/);
 });
 
 test('English and Simplified Chinese entry pages keep first-use commands and capability boundaries aligned', () => {
   for (const copy of [readme, readmeZh]) {
     for (const marker of [
       'npx taskmem setup',
-      'Enable TaskMem',
-      '启用 TaskMem',
       '.taskmem/READY',
       'taskmem doctor --json',
       'npx taskmem uninstall',
-      '继续',
-      'Continue',
       'Node.js 20',
       'Qoder',
       'TRAE',
       'WorkBuddy',
     ]) assert.ok(copy.includes(marker), `missing synchronized entry marker: ${marker}`);
+  }
+  for (const marker of ['Enable TaskMem', 'Continue']) {
+    assert.ok(readme.includes(marker), `missing English entry marker: ${marker}`);
+    assert.ok(!readmeZh.includes(marker), `English marker leaked into Chinese introduction: ${marker}`);
+  }
+  for (const marker of ['启用 TaskMem', '继续']) {
+    assert.ok(readmeZh.includes(marker), `missing Chinese entry marker: ${marker}`);
+    assert.ok(!readme.includes(marker), `Chinese marker leaked into English introduction: ${marker}`);
   }
   assert.match(readmeZh, /init → validate → adapter resume/);
   assert.match(readmeZh, /任务开始或切换、验收通过、暂停、交接、会话结束/);
@@ -405,6 +413,12 @@ test('README trust links are immutable, canonical, and map to tracked evidence',
   }
   assert.match(readme, /!\[[^\]]+\]\(docs\/assets\/demo-new-project\.svg\)/);
   assert.ok(existsSync(join(root, 'docs/assets/demo-new-project.svg')));
+  assert.match(readmeZh, /!\[[^\]]+\]\(docs\/assets\/demo-new-project\.zh-CN\.svg\)/);
+  assert.ok(existsSync(join(root, 'docs/assets/demo-new-project.zh-CN.svg')));
+  assert.notEqual(
+    readme.match(/docs\/assets\/demo-new-project[^)]*\.svg/)?.[0],
+    readmeZh.match(/docs\/assets\/demo-new-project[^)]*\.svg/)?.[0],
+  );
 });
 
 test('public copy avoids unsupported install, sync, validation, telemetry, and advocacy claims', () => {
@@ -1671,7 +1685,12 @@ test('launch asset verifier accepts a complete local fixture', () => {
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: true,
       social_preview: { width: 1280, height: 640, bytes: 24 },
-      readme_assets: ['docs/assets/demo-resume.svg', 'docs/assets/demo-collaboration.svg', 'docs/assets/demo-new-project.svg'],
+      readme_assets: [
+        'docs/assets/demo-resume.svg',
+        'docs/assets/demo-collaboration.svg',
+        'docs/assets/demo-new-project.svg',
+        'docs/assets/demo-new-project.zh-CN.svg',
+      ],
     });
   } finally {
     removeFixture(fixture);
@@ -1703,6 +1722,11 @@ test('launch asset verifier preserves dimensions, size, SVG, and README asset ch
     {
       name: 'missing README asset',
       mutate(fixture) { writeFileSync(join(fixture, 'README.md'), `${assetReadme(['docs/assets/missing.svg'])}\n`); },
+      error: /asset .* does not exist or cannot be inspected/,
+    },
+    {
+      name: 'missing localized README asset',
+      mutate(fixture) { unlinkSync(join(fixture, 'docs', 'assets', 'demo-new-project.zh-CN.svg')); },
       error: /asset .* does not exist or cannot be inspected/,
     },
   ];
@@ -1758,6 +1782,7 @@ test('launch asset verifier rejects symlinked asset ancestors outside the physic
       writeFileSync(join(external, 'demo-resume.svg'), validSvg('External resume'));
       writeFileSync(join(external, 'demo-collaboration.svg'), validSvg('External collaboration'));
       writeFileSync(join(external, 'demo-new-project.svg'), validSvg('External new project'));
+      writeFileSync(join(external, 'demo-new-project.zh-CN.svg'), validSvg('External Chinese new project'));
       writeFileSync(join(external, 'social-preview.metadata.json'), '{"generator":"clean"}\n');
       rmSync(join(fixture, 'docs', 'assets'), { recursive: true });
       symlinkSync(external, join(fixture, 'docs', 'assets'), 'dir');

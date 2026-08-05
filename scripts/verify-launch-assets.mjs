@@ -137,35 +137,39 @@ function verifySvgAccessibility(path) {
   check(/<desc(?:\s[^>]*)?>\s*\S[\s\S]*?<\/desc>/i.test(svg), `${path} must contain a nonempty <desc>`);
 }
 
-function decodeAssetPath(encoded, url) {
+function decodeAssetPath(encoded, url, readmePath) {
   try {
     return decodeURIComponent(encoded);
   } catch {
-    failures.push(`README.md asset has malformed percent encoding: ${url}`);
+    failures.push(`${readmePath} asset has malformed percent encoding: ${url}`);
     return null;
   }
 }
 
-function readmeAssetPaths() {
-  const contents = readContainedFile(resolve(root, 'README.md'), 'README.md');
+function readmeAssetPaths(readmePath) {
+  const contents = readContainedFile(resolve(root, readmePath), readmePath);
   if (!contents) return [];
   const readme = contents.toString('utf8');
   const urls = [...readme.matchAll(/!\[[^\]]*\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/g)].map(match => match[1]);
-  check(urls.length > 0, 'README.md must reference at least one asset');
+  check(urls.length > 0, `${readmePath} must reference at least one asset`);
   return urls.map((url) => {
-    if (url.startsWith(rawPrefix)) return decodeAssetPath(url.slice(rawPrefix.length), url);
+    if (url.startsWith(rawPrefix)) return decodeAssetPath(url.slice(rawPrefix.length), url, readmePath);
     if (/^https?:\/\//.test(url)) {
-      failures.push(`README.md asset URL is not the immutable TaskMem v0.1.0 raw URL: ${url}`);
+      failures.push(`${readmePath} asset URL is not the immutable TaskMem v0.1.0 raw URL: ${url}`);
       return null;
     }
-    return decodeAssetPath(url.split(/[?#]/, 1)[0], url);
+    return decodeAssetPath(url.split(/[?#]/, 1)[0], url, readmePath);
   }).filter(path => path !== null);
 }
 
 function verifyReadmeAssets() {
-  const paths = readmeAssetPaths();
-  for (const path of paths) inspectContainedPath(resolve(root, path), `README.md asset ${path}`, 'file');
-  return paths;
+  const paths = ['README.md', 'README.zh-CN.md'].flatMap(readmePath => (
+    readmeAssetPaths(readmePath).map(path => ({ path, readmePath }))
+  ));
+  for (const { path, readmePath } of paths) {
+    inspectContainedPath(resolve(root, path), `${readmePath} asset ${path}`, 'file');
+  }
+  return paths.map(({ path }) => path);
 }
 
 let png = null;
@@ -173,7 +177,12 @@ let readmeAssets = [];
 try {
   png = verifyPng();
   verifyNoLocalPathMetadataSidecars();
-  for (const path of ['docs/assets/demo-resume.svg', 'docs/assets/demo-collaboration.svg', 'docs/assets/demo-new-project.svg']) {
+  for (const path of [
+    'docs/assets/demo-resume.svg',
+    'docs/assets/demo-collaboration.svg',
+    'docs/assets/demo-new-project.svg',
+    'docs/assets/demo-new-project.zh-CN.svg',
+  ]) {
     verifySvgAccessibility(path);
   }
   readmeAssets = verifyReadmeAssets();

@@ -6,7 +6,7 @@
 
 TaskMem 为编码 Agent 项目保存经过核验、归项目所有的 checkpoint。打开一个全新的 Codex、Claude Code 或 Hermes 会话，只说 `继续`，即可恢复项目目标、当前阶段、活动任务、状态和下一步，而不是依赖聊天记忆猜测。
 
-![从新项目到新会话恢复的完整路径](docs/assets/demo-new-project.svg)
+![从新项目到新会话恢复的完整路径](docs/assets/demo-new-project.zh-CN.svg)
 
 - **项目所有：** 恢复状态保存在项目中可检查的 `.taskmem/` 目录。
 - **完成可证：** init、validate、`.taskmem/READY` 和 adapter 回读全部一致后，才算启用成功。
@@ -40,7 +40,7 @@ Codex 或 Claude Code：当前项目尚未启用 TaskMem。
 你：启用 TaskMem
 ```
 
-如果已经决定使用 TaskMem，第一条消息直接发送 `启用 TaskMem`，即可省去询问。`Enable TaskMem` 是等价的英文触发语。Agent 会使用当前项目的规范物理路径，从目录名和当前请求推导项目名、目标、阶段和下一步；默认建议 `agent_mode=single`，controller 使用当前 Agent；只有无法安全推导的字段才会追问。它会一次性展示完整方案，你只需确认一次。
+如果已经决定使用 TaskMem，第一条消息直接发送 `启用 TaskMem`，即可省去询问。Agent 会使用当前项目的规范物理路径，从目录名和当前请求推导项目名、目标、阶段和下一步；默认建议 `agent_mode=single`，controller 使用当前 Agent；只有无法安全推导的字段才会追问。它会一次性展示完整方案，你只需确认一次。
 
 确认后，Agent 才会执行 init → validate → adapter resume。必须同时满足以下三项才算成功：
 
@@ -70,7 +70,7 @@ Agent 会在创建目录前，一次性展示项目名、短横线英文 slug、
 继续
 ```
 
-`Continue` 是等价的英文触发语。两者都是 Agent 策略约定。SessionStart 集成会提供受限的恢复数据；Agent 必须依据核验后的回读继续，不能从聊天记忆重建状态。
+这是 Agent 策略约定。SessionStart 集成会提供受限的恢复数据；Agent 必须依据核验后的回读继续，不能从聊天记忆重建状态。
 
 随时检查安装和集成状态：
 

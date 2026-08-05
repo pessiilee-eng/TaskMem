@@ -40,6 +40,7 @@ function parseOutputs(outputs) {
     resumeSvg: outputs.get('docs/assets/demo-resume.svg'),
     collaborationSvg: outputs.get('docs/assets/demo-collaboration.svg'),
     newProjectSvg: outputs.get('docs/assets/demo-new-project.svg'),
+    newProjectZhSvg: outputs.get('docs/assets/demo-new-project.zh-CN.svg'),
   };
 }
 
@@ -97,11 +98,13 @@ test('packed artifact produces deterministic resume and sequential-collaboration
   for (const path of OUTPUT_PATHS) assert.deepEqual(second.get(path), first.get(path), path);
 
   const tarballSha256 = sha256(readFileSync(tarball));
-  const { resume, collaboration, resumeSvg, collaborationSvg, newProjectSvg } = parseOutputs(first);
+  const {
+    resume, collaboration, resumeSvg, collaborationSvg, newProjectSvg, newProjectZhSvg,
+  } = parseOutputs(first);
   assertEvidenceEnvelope(resume, 'durable-resume', tarballSha256);
   assertEvidenceEnvelope(collaboration, 'sequential-collaboration', tarballSha256);
 
-  assert.deepEqual(resume.transcript, { adapter: 'codex', user_utterances: ['继续'] });
+  assert.deepEqual(resume.transcript, { adapter: 'codex', user_utterances: ['Continue'] });
   assert.equal(resume.results.find(result => result.operation === 'fresh-adapter-resume').parsed.adapter, 'codex');
   assert.deepEqual(resume.restored, {
     project_goal: 'Build a simple personal to-do app',
@@ -187,6 +190,7 @@ test('packed artifact produces deterministic resume and sequential-collaboration
   assert.doesNotMatch(resumeSvg, /\$/);
   assert.doesNotMatch(resumeSvg, /--confirm-exact-preview|fresh-codex-session|taskmem checkpoint --stage/i);
   assert.match(resumeSvg, /summarized runtime events/i);
+  assert.doesNotMatch(resumeSvg, /[一-龥]/);
   assert.match(collaborationSvg, /<text\b/);
   assert.match(collaborationSvg, new RegExp(COLLABORATION_CAPTION.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.doesNotMatch(collaborationSvg, /<(?:image|foreignObject)\b/i);
@@ -198,11 +202,11 @@ test('packed artifact produces deterministic resume and sequential-collaboration
   assert.match(newProjectSvg, /You: Help me build a to-do app\./);
   assert.match(newProjectSvg, /Agent: Enable TaskMem first\?/);
   assert.doesNotMatch(newProjectSvg, /benchmarking/i);
-  assert.match(newProjectSvg, /启用 TaskMem/);
+  assert.doesNotMatch(newProjectSvg, /[一-龥]/);
   assert.match(newProjectSvg, /Confirm this proposal\?/);
   assert.match(newProjectSvg, /init ✓  validate ✓  readback ✓/);
   assert.match(newProjectSvg, /AFTER WORK, FRESH SESSION/);
-  assert.match(newProjectSvg, />继续</);
+  assert.match(newProjectSvg, />Continue</);
   assert.match(newProjectSvg, /VERIFIED CHECKPOINT RESTORED/);
   assert.match(newProjectSvg, /goal       Build a simple personal/);
   assert.match(newProjectSvg, />to-do app</);
@@ -211,6 +215,17 @@ test('packed artifact produces deterministic resume and sequential-collaboration
   assert.match(newProjectSvg, />filters</);
   assert.doesNotMatch(newProjectSvg, /artifact [a-f0-9]{12}/);
   assert.doesNotMatch(newProjectSvg, /<(?:image|foreignObject)\b/i);
+
+  assert.match(newProjectZhSvg, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+  assert.match(newProjectZhSvg, /<svg\b[^>]*role="img"/);
+  assert.match(newProjectZhSvg, /Codex \/ Claude Code · todo-app\//);
+  assert.match(newProjectZhSvg, /你：帮我做一个简单的待办应用。/);
+  assert.match(newProjectZhSvg, /Agent：要先启用 TaskMem 吗？/);
+  assert.match(newProjectZhSvg, />启用 TaskMem</);
+  assert.match(newProjectZhSvg, />继续</);
+  assert.match(newProjectZhSvg, /添加截止日期和筛选功能/);
+  assert.doesNotMatch(newProjectZhSvg, /You:|Enable TaskMem|Confirm this proposal|FRESH SESSION/);
+  assert.doesNotMatch(newProjectZhSvg, /<(?:image|foreignObject)\b/i);
 
   for (const value of first.values()) assertSafePresentation(String(value));
 });
@@ -373,7 +388,7 @@ test('write rolls back the complete output set when a later publication fails', 
   const root = temporaryRoot('publish-rollback');
   synchronizeDemoOutputs({ outputs, root, mode: 'write' });
   const previous = new Map(OUTPUT_PATHS.map((path, index) => [path, Buffer.from(`prior-${index}\n`)]));
-  const previousModes = [0o600, 0o620, 0o640, 0o644, 0o664];
+  const previousModes = [0o600, 0o620, 0o640, 0o644, 0o664, 0o604];
   for (const [index, [path, bytes]] of [...previous].entries()) {
     const target = resolve(root, path);
     writeFileSync(target, bytes);

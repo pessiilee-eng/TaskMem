@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="taskmem-new-project-zh-cn-title taskmem-new-project-zh-cn-description">
+  <title id="taskmem-new-project-zh-cn-title">从 Codex 或 Claude Code 新项目到 TaskMem 验证恢复</title>
+  <desc id="taskmem-new-project-zh-cn-description">三步流程示意：用户在简单待办应用项目中发出第一条消息后，Codex 或 Claude Code 提示一次启用；用户确认推荐配置；之后的新会话恢复经过核验的 checkpoint。</desc>
+  <rect width="1200" height="720" rx="30" fill="#0B0D0E"/>
+  <rect x="36" y="34" width="1128" height="652" rx="22" fill="#15191B" stroke="#596367" stroke-width="2"/>
+  <rect x="68" y="66" width="116" height="30" rx="15" fill="#D7FF3F"/>
+  <text x="126" y="87" text-anchor="middle" fill="#111514" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="14" font-weight="800">TASKMEM</text>
+  <text x="68" y="136" fill="#F4F7F5" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="34" font-weight="760">一次简短启用，一次可靠开始。</text>
+  <text x="68" y="169" fill="#AEB8B5" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18">在 Codex 或 Claude Code 中打开目录；TaskMem 会等待你的第一条消息。</text>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
+    <text x="68" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.5">01 · 第一条消息</text>
+    <rect x="68" y="234" width="324" height="340" rx="18" fill="#202629" stroke="#4A5559"/>
+    <circle cx="94" cy="260" r="6" fill="#FF706B"/>
+    <circle cx="114" cy="260" r="6" fill="#F3C969"/>
+    <circle cx="134" cy="260" r="6" fill="#73D89A"/>
+    <text x="94" y="303" fill="#F4F7F5" font-size="16" font-weight="700">Codex / Claude Code · todo-app/</text>
+    <text x="94" y="337" fill="#AEB8B5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15">.taskmem/READY  未找到</text>
+    <rect x="92" y="367" width="276" height="76" rx="14" fill="#2B3336"/>
+    <text x="108" y="393" fill="#C8D0CD" font-size="14">你：帮我做一个简单的待办应用。</text>
+    <text x="108" y="418" fill="#F4F7F5" font-size="14" font-weight="650">Agent：要先启用 TaskMem 吗？</text>
+    <rect x="152" y="469" width="216" height="58" rx="17" fill="#D7FF3F"/>
+    <text x="260" y="505" text-anchor="middle" fill="#111514" font-size="16" font-weight="800">启用 TaskMem</text>
+
+    <path d="M407 403 H424" stroke="#768185" stroke-width="3" stroke-linecap="round"/>
+    <path d="M420 397 L428 403 L420 409" fill="none" stroke="#768185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <text x="444" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.5">02 · 确认一次</text>
+    <rect x="444" y="234" width="312" height="340" rx="18" fill="#202629" stroke="#4A5559"/>
+    <text x="470" y="278" fill="#F4F7F5" font-size="18" font-weight="700">推荐配置</text>
+    <g fill="#C8D0CD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15">
+      <text x="470" y="318">目录        当前工作区</text>
+      <text x="470" y="350">协作模式    single</text>
+      <text x="470" y="382">主控        当前 Agent</text>
+      <text x="470" y="414">阶段        planning</text>
+    </g>
+    <rect x="470" y="445" width="260" height="48" rx="13" fill="#2B3336" stroke="#D7FF3F"/>
+    <text x="600" y="475" text-anchor="middle" fill="#F4F7F5" font-size="16" font-weight="700">确认这个方案？</text>
+    <text x="470" y="535" fill="#73D89A" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">初始化 ✓  验证 ✓  回读 ✓</text>
+
+    <path d="M771 403 H788" stroke="#768185" stroke-width="3" stroke-linecap="round"/>
+    <path d="M784 397 L792 403 L784 409" fill="none" stroke="#768185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <text x="808" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.2">03 · 工作后，新会话</text>
+    <rect x="808" y="234" width="324" height="340" rx="18" fill="#202629" stroke="#4A5559"/>
+    <text x="834" y="278" fill="#F4F7F5" font-size="18" font-weight="700">全新的受支持 Agent 会话</text>
+    <rect x="972" y="303" width="134" height="48" rx="16" fill="#D7FF3F"/>
+    <text x="1039" y="334" text-anchor="middle" fill="#111514" font-size="18" font-weight="800">继续</text>
+    <text x="834" y="386" fill="#73D89A" font-size="15" font-weight="750">已恢复核验通过的 CHECKPOINT</text>
+    <g fill="#C8D0CD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
+      <text x="834" y="421">目标       构建一个简单的个人待办应用</text>
+      <text x="926" y="447"></text>
+      <text x="834" y="473">阶段      实现中</text>
+      <text x="834" y="499">任务       T-build-task-list</text>
+      <text x="834" y="525">下一步       添加截止日期和筛选功能</text>
+      <text x="926" y="551"></text>
+    </g>
+  </g>
+
+  <line x1="68" y1="612" x2="1132" y2="612" stroke="#3D4649"/>
+  <text x="68" y="648" fill="#C8D0CD" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="16">不静默初始化 · 不要求冗长配置 · 精确执行 init → validate → adapter 回读</text>
+  <text x="1132" y="648" text-anchor="end" fill="#7F8B8F" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12">生成的流程示意</text>
+</svg>
