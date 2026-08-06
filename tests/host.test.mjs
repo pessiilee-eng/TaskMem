@@ -59,7 +59,7 @@ function fakeHost(overrides = {}) {
 }
 
 test('unsupported hosts fail before an operation is planned', () => {
-  assert.throws(() => inspectHost({}, fakeHost({ platform: 'win32', nodeVersion: '24.4.0' })), /Windows is not supported in TaskMem 0.1.0/);
+  assert.throws(() => inspectHost({}, fakeHost({ platform: 'win32', nodeVersion: '24.4.0' })), /Windows is not supported in this TaskMem release/);
   assert.throws(() => inspectHost({}, fakeHost({ nodeVersion: '19.9.0' })), /Node.js 20 or newer/);
   assert.equal(inspectHost({}, fakeHost({ platform: 'darwin' })).platform, 'darwin');
   assert.equal(inspectHost({}, fakeHost()).platform, 'linux');

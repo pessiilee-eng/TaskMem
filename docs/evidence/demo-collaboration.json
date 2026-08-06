@@ -3,8 +3,8 @@
   "version": 1,
   "demo": "sequential-collaboration",
   "artifact": {
-    "name": "taskmem-0.1.0.tgz",
-    "sha256": "88a9609b5553a9456ea3c818c5fd50d7fdbafa6a30575dd152f03295f322c69d"
+    "name": "taskmem-0.1.1.tgz",
+    "sha256": "1d087c1d2f04243e6dc14a1cc475d8cfb7fdda469908bcbdfecac79746572498"
   },
   "title": "Sequential collaboration through explicit controller transfer",
   "commands": [

@@ -21,7 +21,7 @@ import {
 } from '../scripts/generate-demos.mjs';
 
 const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const tarball = join(projectRoot, 'dist', 'taskmem-0.1.0.tgz');
+const tarball = join(projectRoot, 'dist', 'taskmem-0.1.1.tgz');
 const generator = join(projectRoot, 'scripts', 'generate-demos.mjs');
 const roots = [];
 
@@ -50,7 +50,7 @@ function assertEvidenceEnvelope(evidence, demo, tarballSha256) {
   assert.equal(evidence.kind, 'taskmem.proof-demo');
   assert.equal(evidence.version, 1);
   assert.equal(evidence.demo, demo);
-  assert.equal(evidence.artifact.name, 'taskmem-0.1.0.tgz');
+  assert.equal(evidence.artifact.name, 'taskmem-0.1.1.tgz');
   assert.equal(evidence.artifact.sha256, tarballSha256);
   assert.ok(evidence.commands.length > 0);
   assert.ok(evidence.commands.every(command => command.cwd === '<fixture-root>'));
@@ -361,7 +361,7 @@ test('generation promptly rejects a FIFO input as a non-regular artifact', () =>
 
 test('captured tarball bytes remain the installed and hash-bound source after caller-path replacement', () => {
   const root = temporaryRoot('tarball-swap');
-  const callerPath = join(root, 'taskmem-0.1.0.tgz');
+  const callerPath = join(root, 'taskmem-0.1.1.tgz');
   const original = readFileSync(tarball);
   writeFileSync(callerPath, original);
   let replaced = false;

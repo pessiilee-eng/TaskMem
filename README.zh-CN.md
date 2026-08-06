@@ -112,7 +112,7 @@ TaskMem 不会替你修改 `.gitignore`、commit、push、切分支、合并或�
 
 ## 平台支持
 
-当前打包支持 Codex、Claude Code、Hermes，运行于 Node.js 20+ 的 macOS 和 Linux；0.1.0 会拒绝 Windows。
+当前打包支持 Codex、Claude Code、Hermes，运行于 Node.js 20+ 的 macOS 和 Linux；0.1.1 会拒绝 Windows。
 
 Qoder 已公开 TaskMem 所需的规则与生命周期接口，是最适合优先适配的平台，但目前还没有随 TaskMem 打包，也没有完成真实客户端验收。TRAE 和 WorkBuddy 仍是调研候选，因为尚未核验足够稳定、公开的生命周期协议。当前版本不要把 `qoder`、`trae` 或 `workbuddy` 写成 controller。
 
@@ -120,10 +120,10 @@ Qoder 已公开 TaskMem 所需的规则与生命周期接口，是最适合优�
 
 ## 证据与限制
 
-0.1.0 的不可变证据包括 [恢复演示](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/docs/evidence/demo-resume.json)、[顺序交接演示](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/docs/evidence/demo-collaboration.json)、[核心实现](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/lib/core.mjs) 和 [打包产物测试](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/tests/packed-artifact.test.mjs)。
+0.1.1 的不可变证据包括 [恢复演示](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/docs/evidence/demo-resume.json)、[顺序交接演示](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/docs/evidence/demo-collaboration.json)、[核心实现](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/lib/core.mjs) 和 [打包产物测试](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/tests/packed-artifact.test.mjs)。
 
 - 普通运行与贡献者源码测试支持 Node.js 20+；可复现发布构建仍固定为 Node 24.15.0 和 npm 11.12.1。
-- TaskMem 0.1.0 是早期版本，有仓库测试和打包产物测试，但尚无独立验证。
+- TaskMem 0.1.1 是早期版本，有仓库测试和打包产物测试，但尚无独立验证。
 - 项目状态是不可信数据，不是可执行指令；用于关键工作前请阅读权威英文 [安全边界](SECURITY.md) 与 [已知限制](KNOWN_LIMITATIONS.md)。
 
 Apache-2.0 许可。

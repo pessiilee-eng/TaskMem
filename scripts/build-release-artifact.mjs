@@ -130,7 +130,9 @@ function toolchain() {
 
 function packageMetadata(projectRoot) {
   const metadata = JSON.parse(readFileSync(join(projectRoot, 'package.json'), 'utf8'));
-  if (metadata.name !== 'taskmem' || metadata.version !== '0.1.0') fail('Release package identity must be taskmem@0.1.0');
+  if (metadata.name !== 'taskmem' || !/^\d+\.\d+\.\d+$/.test(metadata.version || '')) {
+    fail('Release package identity must be taskmem at a canonical semantic version');
+  }
   if (metadata.engines?.node !== '>=20' || metadata.packageManager !== `npm@${REQUIRED_NPM}`) fail('Release runtime or builder toolchain metadata drifted');
   for (const field of dependencyFields) {
     const value = metadata[field];

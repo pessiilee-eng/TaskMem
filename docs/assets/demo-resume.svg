@@ -7,7 +7,7 @@
   <circle cx="68" cy="68" r="7" fill="#FF7B72"/>
   <circle cx="92" cy="68" r="7" fill="#D29922"/>
   <circle cx="116" cy="68" r="7" fill="#7EE787"/>
-  <text x="82" y="120" fill="#79C0FF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" letter-spacing="1.6">SUMMARIZED RUNTIME EVENTS  ·  ARTIFACT SHA-256 88a9609b5553a945…</text>
+  <text x="82" y="120" fill="#79C0FF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" letter-spacing="1.6">SUMMARIZED RUNTIME EVENTS  ·  ARTIFACT SHA-256 1d087c1d2f04243e…</text>
   <text x="82" y="158" fill="#F5F7FA" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="28" font-weight="700">Resume without re-explanation</text>
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
   <text x="82" y="190" fill="#A9B7C6" font-size="20">event 01  activation preview planned and confirmed exactly</text>

@@ -57,13 +57,13 @@ jobs:
           name: taskmem-release-${{ github.sha }}
           path: downloads/release
       - name: Verify checksum before platform-specific execution
-        run: node scripts/verify-checksum.mjs downloads/release/taskmem-0.1.0.sha256
+        run: node scripts/verify-checksum.mjs downloads/release/taskmem-0.1.1.sha256
       - name: Install strace for the required Linux Node 24 syscall cell
         if: runner.os == 'Linux' && matrix.node == 24
         run: sudo apt-get update && sudo apt-get install -y strace
       - name: Trace the downloaded artifact on Linux Node 24
         if: runner.os == 'Linux' && matrix.node == 24
-        run: node scripts/verify-runtime-network.mjs downloads/release/taskmem-0.1.0.tgz > taskmem.runtime-network.json
+        run: node scripts/verify-runtime-network.mjs downloads/release/taskmem-0.1.1.tgz > taskmem.runtime-network.json
       - name: Verify and record the exact downloaded artifact
         env:
           CELL_OS: ${{ runner.os }}
@@ -74,9 +74,9 @@ jobs:
           if [[ "$CELL_OS" == "Linux" && "$CELL_NODE" == "24" ]]; then syscall=(--syscall-result taskmem.runtime-network.json); fi
           node scripts/write-ci-cell-evidence.mjs \
             --commit "${{ github.sha }}" \
-            --manifest downloads/release/taskmem-0.1.0.manifest.json \
-            --tarball downloads/release/taskmem-0.1.0.tgz \
-            --checksum downloads/release/taskmem-0.1.0.sha256 \
+            --manifest downloads/release/taskmem-0.1.1.manifest.json \
+            --tarball downloads/release/taskmem-0.1.1.tgz \
+            --checksum downloads/release/taskmem-0.1.1.sha256 \
             --os "$CELL_OS" --node "$CELL_NODE" --expectation supported \
             --output taskmem.ci-cell.json "${syscall[@]}"
       - uses: actions/upload-artifact@v7
@@ -105,9 +105,9 @@ jobs:
         run: >-
           npm exec -- node scripts/write-ci-cell-evidence.mjs
           --commit "${{ github.sha }}"
-          --manifest downloads/release/taskmem-0.1.0.manifest.json
-          --tarball downloads/release/taskmem-0.1.0.tgz
-          --checksum downloads/release/taskmem-0.1.0.sha256
+          --manifest downloads/release/taskmem-0.1.1.manifest.json
+          --tarball downloads/release/taskmem-0.1.1.tgz
+          --checksum downloads/release/taskmem-0.1.1.sha256
           --os Windows --node 20 --expectation unsupported
           --output taskmem.ci-cell.json
       - uses: actions/upload-artifact@v7
@@ -137,12 +137,12 @@ jobs:
       - run: >-
           node scripts/aggregate-ci-evidence.mjs
           --commit "${{ github.sha }}"
-          --manifest downloads/release/taskmem-0.1.0.manifest.json
+          --manifest downloads/release/taskmem-0.1.1.manifest.json
           --cells downloads/cells
-          --output taskmem-0.1.0.ci-evidence.json
+          --output taskmem-0.1.1.ci-evidence.json
       - uses: actions/upload-artifact@v7
         with:
           name: taskmem-ci-evidence-${{ github.sha }}
-          path: taskmem-0.1.0.ci-evidence.json
+          path: taskmem-0.1.1.ci-evidence.json
           if-no-files-found: error
           retention-days: 7

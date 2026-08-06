@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.1.0 — unreleased
+## 0.1.1 — 2026-08-06
+
+- Add a one-time first-use activation offer for existing Codex and Claude Code workspaces that do not yet contain `.taskmem/READY`, while keeping initialization explicit and confirmation-gated.
+- Add separate English and Simplified Chinese onboarding paths, with `README.zh-CN.md` included in the npm package.
+- Replace the dense onboarding graphic with a mobile-readable chat walkthrough covering first activation, verified readiness, and fresh-session resume.
+- Clarify checkpoint timing, Git and multi-machine boundaries, sequential controller ownership, and current Qoder, TRAE, and WorkBuddy compatibility limits.
+- Expand deterministic demo, localization, public-copy, and release-regression coverage for the new onboarding flow.
+
+## 0.1.0 — 2026-08-05
 
 - Extract the TaskMem v3.1 core into a clean public-package candidate.
 - Publish the canonical `single` and `multi` modes with Codex, Claude Code, and Hermes controller support.

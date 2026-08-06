@@ -62,8 +62,8 @@ test('release builder emits the frozen artifact, checksum, and sorted manifest',
     const built = output(run(builder, ['--destination', destination]));
     assert.equal(built.kind, 'taskmem.release-artifact');
     assert.equal(built.package, 'taskmem');
-    assert.equal(built.version, '0.1.0');
-    assert.equal(built.tarball, join(destination, 'taskmem-0.1.0.tgz'));
+    assert.equal(built.version, '0.1.1');
+    assert.equal(built.tarball, join(destination, 'taskmem-0.1.1.tgz'));
     assert.match(built.sha256, /^[a-f0-9]{64}$/);
     assert.equal(built.runtime_dependencies, 0);
     assert.equal(built.lifecycle_mutations, 0);
@@ -76,16 +76,16 @@ test('release builder emits the frozen artifact, checksum, and sorted manifest',
       assert.match(entry.mode, /^0[0-7]{3}$/);
     }
 
-    const checksumPath = join(destination, 'taskmem-0.1.0.sha256');
-    const manifestPath = join(destination, 'taskmem-0.1.0.manifest.json');
-    assert.equal(readFileSync(checksumPath, 'utf8'), `${built.sha256}  taskmem-0.1.0.tgz\n`);
+    const checksumPath = join(destination, 'taskmem-0.1.1.sha256');
+    const manifestPath = join(destination, 'taskmem-0.1.1.manifest.json');
+    assert.equal(readFileSync(checksumPath, 'utf8'), `${built.sha256}  taskmem-0.1.1.tgz\n`);
     assert.deepEqual(JSON.parse(readFileSync(manifestPath, 'utf8')), built);
     const verified = output(run(checksumVerifier, [checksumPath]));
     assert.deepEqual(verified, {
       kind: 'taskmem.checksum-verification',
       ok: true,
       algorithm: 'sha256',
-      file: 'taskmem-0.1.0.tgz',
+      file: 'taskmem-0.1.1.tgz',
       sha256: built.sha256,
     });
   } finally {
@@ -105,12 +105,12 @@ test('two independent clean Git repositories reproduce identical tarball bytes a
     assert.equal(firstResult.sha256, secondResult.sha256);
     assert.deepEqual(firstResult.files, secondResult.files);
     assert.deepEqual(
-      readFileSync(join(first, 'dist', 'taskmem-0.1.0.tgz')),
-      readFileSync(join(second, 'dist', 'taskmem-0.1.0.tgz')),
+      readFileSync(join(first, 'dist', 'taskmem-0.1.1.tgz')),
+      readFileSync(join(second, 'dist', 'taskmem-0.1.1.tgz')),
     );
     assert.equal(
-      readFileSync(join(first, 'dist', 'taskmem-0.1.0.manifest.json'), 'utf8'),
-      readFileSync(join(second, 'dist', 'taskmem-0.1.0.manifest.json'), 'utf8'),
+      readFileSync(join(first, 'dist', 'taskmem-0.1.1.manifest.json'), 'utf8'),
+      readFileSync(join(second, 'dist', 'taskmem-0.1.1.manifest.json'), 'utf8'),
     );
   } finally {
     rmSync(temporary, { recursive: true, force: true });
@@ -124,9 +124,9 @@ test('release builder appends exact relative paths to explicit and environment G
     cleanSnapshot(project);
     const projectBuilder = join(project, 'scripts', 'build-release-artifact.mjs');
     const expected = [
-      'tarball=dist/taskmem-0.1.0.tgz',
-      'checksum=dist/taskmem-0.1.0.sha256',
-      'manifest=dist/taskmem-0.1.0.manifest.json',
+      'tarball=dist/taskmem-0.1.1.tgz',
+      'checksum=dist/taskmem-0.1.1.sha256',
+      'manifest=dist/taskmem-0.1.1.manifest.json',
       '',
     ].join('\n');
 
@@ -186,9 +186,9 @@ test('release builder rejects malformed arguments and unsafe GitHub outputs befo
 });
 
 for (const [label, linkedName] of [
-  ['tarball', 'taskmem-0.1.0.tgz'],
-  ['checksum', 'taskmem-0.1.0.sha256'],
-  ['manifest', 'taskmem-0.1.0.manifest.json'],
+  ['tarball', 'taskmem-0.1.1.tgz'],
+  ['checksum', 'taskmem-0.1.1.sha256'],
+  ['manifest', 'taskmem-0.1.1.manifest.json'],
   ['unrelated file', null],
 ]) {
   test(`release builder rejects GitHub output hard-linked to ${label} before mutation`, () => {
@@ -197,9 +197,9 @@ for (const [label, linkedName] of [
       const destination = join(temporary, 'dist');
       mkdirSync(destination);
       const prior = new Map([
-        ['taskmem-0.1.0.tgz', Buffer.from('prior tarball\n')],
-        ['taskmem-0.1.0.sha256', Buffer.from('prior checksum\n')],
-        ['taskmem-0.1.0.manifest.json', Buffer.from('prior manifest\n')],
+        ['taskmem-0.1.1.tgz', Buffer.from('prior tarball\n')],
+        ['taskmem-0.1.1.sha256', Buffer.from('prior checksum\n')],
+        ['taskmem-0.1.1.manifest.json', Buffer.from('prior manifest\n')],
       ]);
       for (const [name, bytes] of prior) writeFileSync(join(destination, name), bytes);
       const unrelated = join(temporary, 'unrelated.txt');
@@ -229,9 +229,9 @@ test('release builder preflights every final target before changing any prior ou
     for (const unsafe of ['checksum-directory', 'manifest-dangling-alias']) {
       const destination = join(temporary, unsafe);
       mkdirSync(destination);
-      const tarball = join(destination, 'taskmem-0.1.0.tgz');
-      const checksum = join(destination, 'taskmem-0.1.0.sha256');
-      const manifest = join(destination, 'taskmem-0.1.0.manifest.json');
+      const tarball = join(destination, 'taskmem-0.1.1.tgz');
+      const checksum = join(destination, 'taskmem-0.1.1.sha256');
+      const manifest = join(destination, 'taskmem-0.1.1.manifest.json');
       writeFileSync(tarball, 'prior tarball\n');
       writeFileSync(checksum, 'prior checksum\n');
       writeFileSync(manifest, 'prior manifest\n');
@@ -261,9 +261,9 @@ test('release builder rolls back prior regular outputs when staged publication f
     const destination = join(temporary, 'dist');
     mkdirSync(destination);
     const prior = new Map([
-      ['taskmem-0.1.0.tgz', Buffer.from('prior tarball\n')],
-      ['taskmem-0.1.0.sha256', Buffer.from('prior checksum\n')],
-      ['taskmem-0.1.0.manifest.json', Buffer.from('prior manifest\n')],
+      ['taskmem-0.1.1.tgz', Buffer.from('prior tarball\n')],
+      ['taskmem-0.1.1.sha256', Buffer.from('prior checksum\n')],
+      ['taskmem-0.1.1.manifest.json', Buffer.from('prior manifest\n')],
     ]);
     for (const [name, bytes] of prior) writeFileSync(join(destination, name), bytes);
     const preserved = join(destination, '.taskmem-release-staging-user-data');
@@ -285,15 +285,15 @@ test('release builder rolls back prior regular outputs when staged publication f
 
 test('checksum verifier rejects extra entries, escaping names, symlinks, wrong basenames, and mismatches', () => {
   const temporary = mkdtempSync(join(tmpdir(), 'taskmem-checksum-'));
-  const checksum = join(temporary, 'taskmem-0.1.0.sha256');
-  const tarball = join(temporary, 'taskmem-0.1.0.tgz');
+  const checksum = join(temporary, 'taskmem-0.1.1.sha256');
+  const tarball = join(temporary, 'taskmem-0.1.1.tgz');
   try {
     writeFileSync(tarball, 'artifact');
     const invalid = [
-      `${'0'.repeat(64)}  taskmem-0.1.0.tgz\n${'0'.repeat(64)}  second.tgz\n`,
-      `${'0'.repeat(64)}  ../taskmem-0.1.0.tgz\n`,
+      `${'0'.repeat(64)}  taskmem-0.1.1.tgz\n${'0'.repeat(64)}  second.tgz\n`,
+      `${'0'.repeat(64)}  ../taskmem-0.1.1.tgz\n`,
       `${'0'.repeat(64)}  wrong-name.tgz\n`,
-      `${'0'.repeat(64)}  taskmem-0.1.0.tgz\n`,
+      `${'0'.repeat(64)}  taskmem-0.1.1.tgz\n`,
     ];
     for (const line of invalid) {
       writeFileSync(checksum, line);
@@ -302,7 +302,7 @@ test('checksum verifier rejects extra entries, escaping names, symlinks, wrong b
     rmSync(tarball);
     writeFileSync(join(temporary, 'outside.tgz'), 'artifact');
     symlinkSync(join(temporary, 'outside.tgz'), tarball);
-    writeFileSync(checksum, `${'0'.repeat(64)}  taskmem-0.1.0.tgz\n`);
+    writeFileSync(checksum, `${'0'.repeat(64)}  taskmem-0.1.1.tgz\n`);
     assert.notEqual(run(checksumVerifier, [checksum]).status, 0);
   } finally {
     rmSync(temporary, { recursive: true, force: true });
@@ -317,7 +317,7 @@ test('packed artifact verifier exercises the isolated public journey and audits 
     const verified = output(run(artifactVerifier, [built.tarball]));
     assert.equal(verified.kind, 'taskmem.packed-artifact-verification');
     assert.equal(verified.ok, true);
-    assert.equal(verified.package, 'taskmem@0.1.0');
+    assert.equal(verified.package, 'taskmem@0.1.1');
     assert.equal(verified.normal_install.inert, true);
     assert.equal(verified.ignore_scripts_install.ok, true);
     assert.equal(verified.journey.setup, true);
@@ -365,6 +365,21 @@ test('packed artifact verifier exercises the isolated public journey and audits 
     });
     assert.equal(Object.hasOwn(verified.journey, 'configuration_restored'), false);
     assert.equal(verified.privacy.violations.length, 0);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test('packed artifact verifier rejects a tarball filename that disagrees with package identity', () => {
+  const temporary = mkdtempSync(join(tmpdir(), 'taskmem-packed-filename-'));
+  try {
+    const destination = join(temporary, 'dist');
+    const built = output(run(builder, ['--destination', destination]));
+    const renamed = join(destination, 'taskmem-wrong-version.tgz');
+    cpSync(built.tarball, renamed);
+    const result = run(artifactVerifier, [renamed]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /filename does not match the package identity/i);
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }
@@ -421,9 +436,9 @@ for (const [label, content] of [
     const temporary = mkdtempSync(join(tmpdir(), 'taskmem-packed-private-'));
     const packageRoot = join(temporary, 'package');
     mkdirSync(packageRoot);
-    writeFileSync(join(packageRoot, 'package.json'), '{"name":"taskmem","version":"0.1.0"}\n');
+    writeFileSync(join(packageRoot, 'package.json'), '{"name":"taskmem","version":"0.1.1"}\n');
     writeFileSync(join(packageRoot, 'README.md'), content);
-    const tarball = join(temporary, 'taskmem-0.1.0.tgz');
+    const tarball = join(temporary, 'taskmem-0.1.1.tgz');
     const packed = spawnSync('tar', ['-czf', tarball, '-C', temporary, 'package'], { encoding: 'utf8' });
     assert.equal(packed.status, 0, packed.stderr || packed.stdout);
     try {

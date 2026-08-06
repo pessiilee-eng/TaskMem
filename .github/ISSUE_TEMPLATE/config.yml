@@ -1,7 +1,7 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security vulnerability
-    url: https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/SECURITY.md
+    url: https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/SECURITY.md
     about: Read SECURITY.md and report vulnerabilities through GitHub private security advisories.
   - name: Questions and ideas
     url: https://github.com/pessiilee-eng/TaskMem/discussions

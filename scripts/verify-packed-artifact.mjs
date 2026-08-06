@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import {
   existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
-import { dirname, isAbsolute, join, posix, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dependencyFields = ['dependencies', 'peerDependencies', 'optionalDependencies', 'bundledDependencies', 'bundleDependencies'];
@@ -76,7 +76,12 @@ function packageMetadata(tarball, entries) {
   const metadataEntry = entries.find(item => item.name === 'package/package.json' && item.type === '-');
   if (!metadataEntry) fail('Packed artifact is missing package/package.json');
   const metadata = JSON.parse(entryText(tarball, metadataEntry.name));
-  if (metadata.name !== 'taskmem' || metadata.version !== '0.1.0') fail('Packed identity is not taskmem@0.1.0');
+  if (metadata.name !== 'taskmem' || !/^\d+\.\d+\.\d+$/.test(metadata.version || '')) {
+    fail('Packed identity is not taskmem at a canonical semantic version');
+  }
+  if (basename(tarball) !== `taskmem-${metadata.version}.tgz`) {
+    fail('Packed filename does not match the package identity');
+  }
   if (metadata.engines?.node !== '>=20' || metadata.packageManager !== 'npm@11.12.1') fail('Packed runtime or builder metadata drifted');
   for (const field of dependencyFields) {
     const value = metadata[field];

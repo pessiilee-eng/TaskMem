@@ -95,11 +95,11 @@ npx taskmem uninstall
 
 ## Hand off between agents
 
-![Sequential controller handoff proof](https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.1.0/docs/assets/demo-collaboration.svg)
+![Sequential controller handoff proof](https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.1.1/docs/assets/demo-collaboration.svg)
 
 Supported coding agents can advance the same project from one project-owned checkpoint history. Facts become available after checkpoint; one controller owns writes at a time.
 
-The generated [collaboration evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/docs/evidence/demo-collaboration.json) records a read by Claude Code, its rejected pre-transfer write, an explicit controller transfer from Codex, the new controller's successful checkpoint, and the former controller's rejected write.
+The generated [collaboration evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/docs/evidence/demo-collaboration.json) records a read by Claude Code, its rejected pre-transfer write, an explicit controller transfer from Codex, the new controller's successful checkpoint, and the former controller's rejected write.
 
 ## TaskMem and Git
 
@@ -114,7 +114,7 @@ Read the complete [Git, branch, cross-machine, retention, and secret-hygiene pol
 
 ## Platforms and integrations
 
-The packaged integrations are Codex, Claude Code, and Hermes on macOS and Linux with Node.js 20 or newer. Windows is refused in 0.1.0.
+The packaged integrations are Codex, Claude Code, and Hermes on macOS and Linux with Node.js 20 or newer. Windows is refused in 0.1.1.
 
 Qoder exposes the policy and lifecycle surfaces needed for a future full adapter, but TaskMem does not yet package or real-client-verify one. TRAE and WorkBuddy remain research candidates because a sufficiently stable public lifecycle contract has not been verified. Do not use `qoder`, `trae`, or `workbuddy` as controller values in the current release.
 
@@ -123,21 +123,21 @@ See the evidence-linked [platform compatibility matrix](docs/platform-compatibil
 ## Evidence
 
 <details>
-<summary>Immutable 0.1.0 implementation and packed-artifact proof</summary>
+<summary>Immutable 0.1.1 implementation and packed-artifact proof</summary>
 
-![Durable resume proof](https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.1.0/docs/assets/demo-resume.svg)
+![Durable resume proof](https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.1.1/docs/assets/demo-resume.svg)
 
-| Claim | Immutable 0.1.0 evidence |
+| Claim | Immutable 0.1.1 evidence |
 | --- | --- |
-| Project-owned recovery policy | [Protocol](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/PROTOCOL.md) |
-| Transactional state, CAS checkpoints, locks, and handoff readback | [Core implementation](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/lib/core.mjs) |
-| Unscoped package, Node 20 floor, and zero runtime dependencies | [Package metadata](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/package.json) |
-| Packed runtime allowlist | [Runtime policy check](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/scripts/check-runtime-policy.mjs) |
-| Runtime network boundary | [Network verifier](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/scripts/verify-runtime-network.mjs) |
-| Packed install, resume, transfer, doctor, and uninstall journey | [Packed-artifact tests](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/tests/packed-artifact.test.mjs) |
-| Threat and setup boundaries | [Security policy](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/SECURITY.md) |
-| Fresh-process resume proof | [Generated resume evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/docs/evidence/demo-resume.json) |
-| Sequential controller-transfer proof | [Generated collaboration evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/docs/evidence/demo-collaboration.json) |
+| Project-owned recovery policy | [Protocol](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/PROTOCOL.md) |
+| Transactional state, CAS checkpoints, locks, and handoff readback | [Core implementation](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/lib/core.mjs) |
+| Unscoped package, Node 20 floor, and zero runtime dependencies | [Package metadata](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/package.json) |
+| Packed runtime allowlist | [Runtime policy check](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/scripts/check-runtime-policy.mjs) |
+| Runtime network boundary | [Network verifier](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/scripts/verify-runtime-network.mjs) |
+| Packed install, resume, transfer, doctor, and uninstall journey | [Packed-artifact tests](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/tests/packed-artifact.test.mjs) |
+| Threat and setup boundaries | [Security policy](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/SECURITY.md) |
+| Fresh-process resume proof | [Generated resume evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/docs/evidence/demo-resume.json) |
+| Sequential controller-transfer proof | [Generated collaboration evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/docs/evidence/demo-collaboration.json) |
 
 </details>
 
@@ -145,8 +145,8 @@ See the evidence-linked [platform compatibility matrix](docs/platform-compatibil
 
 - Runtime: Node.js 20 or newer. Ordinary contributor tests run at that floor; the reproducible release builder remains pinned to Node 24.15.0 and npm 11.12.1.
 - Hosts: macOS and Linux. See [known limitations](KNOWN_LIMITATIONS.md).
-- Trust: project state is untrusted data, not executable instructions. Read the [security policy](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.0/SECURITY.md).
-- Maturity: TaskMem 0.1.0 is an early release with repository and packed-artifact tests but no independent validation.
+- Trust: project state is untrusted data, not executable instructions. Read the [security policy](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/SECURITY.md).
+- Maturity: TaskMem 0.1.1 is an early release with repository and packed-artifact tests but no independent validation.
 
 ## Contributing
 
