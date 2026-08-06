@@ -13,8 +13,10 @@ import {
   BANNED_CLAIMS,
   COLLABORATION_CAPTION,
   DEMO_TEST_HOOKS,
+  NEW_PROJECT_FACT_TRANSLATIONS,
   OUTPUT_PATHS,
   generateDemoOutputs,
+  localizeNewProjectFacts,
   synchronizeDemoOutputs,
 } from '../scripts/generate-demos.mjs';
 
@@ -196,30 +198,36 @@ test('packed artifact produces deterministic resume and sequential-collaboration
   assert.doesNotMatch(collaborationSvg, /<(?:image|foreignObject)\b/i);
   assert.match(newProjectSvg, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
   assert.match(newProjectSvg, /<svg\b[^>]*role="img"/);
+  assert.match(newProjectSvg, /width="520" height="1340" viewBox="0 0 520 1340"/);
+  assert.match(newProjectSvg, /<rect x="32" y="206" width="456" height="546"/);
+  assert.match(newProjectSvg, /<rect x="32" y="854" width="456" height="360"/);
+  assert.match(newProjectSvg, /<path d="M260 772 V804"/);
+  assert.doesNotMatch(newProjectSvg, /font-size="(?:[0-9]|1[0-3])"/);
+  assert.ok(18 * (360 / 520) >= 12, '18px body copy must remain at least 12px in a 360px README viewport');
   assert.match(newProjectSvg, /<title\b[^>]*>[^<]+<\/title>/);
   assert.match(newProjectSvg, /<desc\b[^>]*>[^<]+<\/desc>/);
   assert.match(newProjectSvg, /Codex \/ Claude Code · todo-app\//);
-  assert.match(newProjectSvg, /Help me build a simple to-do app\./);
-  assert.match(newProjectSvg, /TaskMem is not enabled here yet\./);
-  assert.match(newProjectSvg, /Enable it before I start\?/);
+  assert.match(newProjectSvg, /<text x="301" y="317"[^>]*font-size="18"[^>]*>Help me build a simple to-do app\.<\/text>/);
+  assert.match(newProjectSvg, /<text x="68" y="398"[^>]*font-size="18"[^>]*>TaskMem is not enabled here yet\.<\/text>/);
+  assert.match(newProjectSvg, /<text x="68" y="423"[^>]*font-size="18"[^>]*>Enable it before I start\?<\/text>/);
   assert.doesNotMatch(newProjectSvg, /benchmarking/i);
   assert.doesNotMatch(newProjectSvg, /[一-龥]/);
   assert.match(newProjectSvg, /01 · FIRST SESSION/);
-  assert.match(newProjectSvg, />Enable TaskMem</);
-  assert.match(newProjectSvg, /I will use todo-app · single mode/);
-  assert.match(newProjectSvg, /with this Agent in control\. Confirm\?/);
-  assert.match(newProjectSvg, />Confirm</);
+  assert.match(newProjectSvg, /<text x="371" y="487" text-anchor="middle"[^>]*font-size="18"[^>]*>Enable TaskMem<\/text>/);
+  assert.match(newProjectSvg, /<text x="68" y="548"[^>]*font-size="18"[^>]*>I will use todo-app · single mode,<\/text>/);
+  assert.match(newProjectSvg, /<text x="68" y="573"[^>]*font-size="18"[^>]*>with this Agent in control\. Confirm\?<\/text>/);
+  assert.match(newProjectSvg, /<text x="402" y="637" text-anchor="middle"[^>]*font-size="18"[^>]*>Confirm<\/text>/);
   assert.match(newProjectSvg, /✓ TaskMem is ready/);
   assert.match(newProjectSvg, /initialized · validated · read back/);
   assert.match(newProjectSvg, /02 · FRESH SESSION/);
   assert.match(newProjectSvg, /New Codex \/ Claude Code chat/);
-  assert.match(newProjectSvg, />Continue</);
+  assert.match(newProjectSvg, /<text x="402" y="964" text-anchor="middle"[^>]*font-size="18"[^>]*>Continue<\/text>/);
   assert.match(newProjectSvg, /✓ Work restored/);
   assert.match(newProjectSvg, /Personal to-do app/);
-  assert.match(newProjectSvg, /Now/);
+  assert.match(newProjectSvg, />Now<\/text>/);
   assert.match(newProjectSvg, /implementation/);
-  assert.match(newProjectSvg, /Next/);
-  assert.match(newProjectSvg, /Add due dates and filters/);
+  assert.match(newProjectSvg, />Next<\/text>/);
+  assert.match(newProjectSvg, /<text x="68" y="1182"[^>]*font-size="18"[^>]*>Add due dates and filters<\/text>/);
   assert.doesNotMatch(newProjectSvg, /T-build-task-list|Recommended activation|Confirm this proposal/);
   const englishFlow = [
     '01 · FIRST SESSION', 'Help me build a simple to-do app.', 'TaskMem is not enabled here yet.',
@@ -234,26 +242,30 @@ test('packed artifact produces deterministic resume and sequential-collaboration
 
   assert.match(newProjectZhSvg, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
   assert.match(newProjectZhSvg, /<svg\b[^>]*role="img"/);
+  assert.match(newProjectZhSvg, /width="520" height="1340" viewBox="0 0 520 1340"/);
+  assert.match(newProjectZhSvg, /<rect x="32" y="206" width="456" height="546"/);
+  assert.match(newProjectZhSvg, /<rect x="32" y="854" width="456" height="360"/);
+  assert.doesNotMatch(newProjectZhSvg, /font-size="(?:[0-9]|1[0-3])"/);
   assert.match(newProjectZhSvg, /Codex \/ Claude Code · todo-app\//);
-  assert.match(newProjectZhSvg, /帮我做一个简单的待办应用。/);
-  assert.match(newProjectZhSvg, /这个项目还没有启用 TaskMem。/);
-  assert.match(newProjectZhSvg, /要先启用再开始吗？/);
-  assert.match(newProjectZhSvg, />启用 TaskMem</);
+  assert.match(newProjectZhSvg, /<text x="301" y="317"[^>]*font-size="18"[^>]*>帮我做一个简单的待办应用。<\/text>/);
+  assert.match(newProjectZhSvg, /<text x="68" y="398"[^>]*font-size="18"[^>]*>这个项目还没有启用 TaskMem。<\/text>/);
+  assert.match(newProjectZhSvg, /<text x="68" y="423"[^>]*font-size="18"[^>]*>要先启用再开始吗？<\/text>/);
+  assert.match(newProjectZhSvg, /<text x="371" y="487" text-anchor="middle"[^>]*font-size="18"[^>]*>启用 TaskMem<\/text>/);
   assert.match(newProjectZhSvg, /01 · 第一次会话/);
-  assert.match(newProjectZhSvg, /我会使用 todo-app · single 模式/);
-  assert.match(newProjectZhSvg, /由当前 Agent 主控。确认这样启用吗？/);
-  assert.match(newProjectZhSvg, />确认</);
+  assert.match(newProjectZhSvg, /<text x="68" y="548"[^>]*font-size="18"[^>]*>我会使用 todo-app · single 模式，<\/text>/);
+  assert.match(newProjectZhSvg, /<text x="68" y="573"[^>]*font-size="18"[^>]*>由当前 Agent 主控。确认这样启用吗？<\/text>/);
+  assert.match(newProjectZhSvg, /<text x="402" y="637" text-anchor="middle"[^>]*font-size="18"[^>]*>确认<\/text>/);
   assert.match(newProjectZhSvg, /✓ TaskMem 已就绪/);
   assert.match(newProjectZhSvg, /已初始化 · 已验证 · 已回读/);
   assert.match(newProjectZhSvg, /02 · 全新会话/);
   assert.match(newProjectZhSvg, /新的 Codex \/ Claude Code 聊天/);
-  assert.match(newProjectZhSvg, />继续</);
+  assert.match(newProjectZhSvg, /<text x="402" y="964" text-anchor="middle"[^>]*font-size="18"[^>]*>继续<\/text>/);
   assert.match(newProjectZhSvg, /✓ 工作已恢复/);
   assert.match(newProjectZhSvg, /个人待办应用/);
-  assert.match(newProjectZhSvg, /当前/);
+  assert.match(newProjectZhSvg, />当前<\/text>/);
   assert.match(newProjectZhSvg, /实现中/);
-  assert.match(newProjectZhSvg, /下一步/);
-  assert.match(newProjectZhSvg, /添加截止日期和筛选功能/);
+  assert.match(newProjectZhSvg, />下一步<\/text>/);
+  assert.match(newProjectZhSvg, /<text x="68" y="1182"[^>]*font-size="18"[^>]*>添加截止日期和筛选功能<\/text>/);
   assert.doesNotMatch(newProjectZhSvg, /T-build-task-list|推荐配置|确认这个方案/);
   const chineseFlow = [
     '01 · 第一次会话', '帮我做一个简单的待办应用。', '这个项目还没有启用 TaskMem。',
@@ -264,9 +276,44 @@ test('packed artifact produces deterministic resume and sequential-collaboration
     assert.ok(newProjectZhSvg.indexOf(chineseFlow[index - 1]) < newProjectZhSvg.indexOf(chineseFlow[index]));
   }
   assert.doesNotMatch(newProjectZhSvg, /Help me build|Enable TaskMem|Work restored|FRESH SESSION/);
+  assert.doesNotMatch(newProjectZhSvg, /checkpoint/i);
+  assert.doesNotMatch(newProjectZhSvg, /生成的流程示意/);
   assert.doesNotMatch(newProjectZhSvg, /<(?:image|foreignObject)\b/i);
 
   for (const value of first.values()) assertSafePresentation(String(value));
+});
+
+test('new-project fact localization stays evidence-keyed and fails closed', () => {
+  const restored = {
+    stage: 'implementation',
+    next_step: 'Add due dates and filters',
+  };
+
+  assert.deepEqual(localizeNewProjectFacts(restored, 'en'), {
+    stage: 'implementation',
+    nextStep: 'Add due dates and filters',
+  });
+  assert.deepEqual(localizeNewProjectFacts(restored, 'zh-CN'), {
+    stage: '实现中',
+    nextStep: '添加截止日期和筛选功能',
+  });
+  assert.equal(NEW_PROJECT_FACT_TRANSLATIONS['zh-CN'].stages.implementation, '实现中');
+  assert.equal(
+    NEW_PROJECT_FACT_TRANSLATIONS['zh-CN'].nextSteps['Add due dates and filters'],
+    '添加截止日期和筛选功能',
+  );
+  assert.throws(
+    () => localizeNewProjectFacts({ ...restored, stage: 'verification' }, 'zh-CN'),
+    /Missing zh-CN translation for restored stage: verification/,
+  );
+  assert.throws(
+    () => localizeNewProjectFacts({ ...restored, next_step: 'Ship it' }, 'zh-CN'),
+    /Missing zh-CN translation for restored next step: Ship it/,
+  );
+  assert.throws(
+    () => localizeNewProjectFacts(restored, 'fr'),
+    /Unsupported new-project fact language: fr/,
+  );
 });
 
 test('write publishes the exact output set and check detects missing or drifted bytes without mutation', () => {

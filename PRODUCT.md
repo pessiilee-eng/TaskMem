@@ -1,9 +1,5 @@
 # TaskMem product context
 
-## Register
-
-brand
-
 ## Product
 
 TaskMem gives coding-agent projects a verified, project-owned checkpoint that can be recovered in a fresh session or handed to another supported agent without re-explaining the work.

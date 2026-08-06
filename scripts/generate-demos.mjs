@@ -129,8 +129,7 @@ const NEW_PROJECT_COPY = Object.freeze({
     restoredProject: 'Personal to-do app',
     stageLabel: 'Now',
     nextLabel: 'Next',
-    footer: 'First chat: enable once. Later chats: continue from the verified checkpoint.',
-    walkthrough: 'generated walkthrough',
+    footer: 'Enable once. Later chats resume from a verified checkpoint.',
   }),
   'zh-CN': Object.freeze({
     id: 'taskmem-new-project-zh-cn',
@@ -158,94 +157,112 @@ const NEW_PROJECT_COPY = Object.freeze({
     restoredProject: '个人待办应用',
     stageLabel: '当前',
     nextLabel: '下一步',
-    footer: '第一次聊天启用一次；之后的新会话从已验证 checkpoint 继续。',
-    walkthrough: '生成的流程示意',
+    footer: '首次聊天启用一次；之后从已验证检查点继续。',
   }),
 });
+
+export const NEW_PROJECT_FACT_TRANSLATIONS = Object.freeze({
+  'zh-CN': Object.freeze({
+    stages: Object.freeze({
+      implementation: '实现中',
+    }),
+    nextSteps: Object.freeze({
+      'Add due dates and filters': '添加截止日期和筛选功能',
+    }),
+  }),
+});
+
+export function localizeNewProjectFacts(restored, language = 'en') {
+  if (!restored || typeof restored.stage !== 'string' || typeof restored.next_step !== 'string') {
+    throw new Error('New-project demo requires restored stage and next_step evidence');
+  }
+  if (language === 'en') return { stage: restored.stage, nextStep: restored.next_step };
+  const translations = NEW_PROJECT_FACT_TRANSLATIONS[language];
+  if (!translations) throw new Error(`Unsupported new-project fact language: ${language}`);
+  const stage = Object.hasOwn(translations.stages, restored.stage)
+    ? translations.stages[restored.stage]
+    : undefined;
+  if (!stage) throw new Error(`Missing ${language} translation for restored stage: ${restored.stage}`);
+  const nextStep = Object.hasOwn(translations.nextSteps, restored.next_step)
+    ? translations.nextSteps[restored.next_step]
+    : undefined;
+  if (!nextStep) throw new Error(`Missing ${language} translation for restored next step: ${restored.next_step}`);
+  return { stage, nextStep };
+}
 
 function newProjectSvg(evidence, language = 'en') {
   const copy = NEW_PROJECT_COPY[language];
   if (!copy) throw new Error(`Unsupported new-project demo language: ${language}`);
-  const restored = evidence.restored;
-  const localizedValues = language === 'zh-CN'
-    ? {
-      stage: '实现中',
-      nextStep: '添加截止日期和筛选功能',
-    }
-    : {
-      stage: restored.stage,
-      nextStep: restored.next_step,
-    };
+  const localizedValues = localizeNewProjectFacts(evidence.restored, language);
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="860" viewBox="0 0 1200 860" role="img" aria-labelledby="${copy.id}-title ${copy.id}-description">
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="1340" viewBox="0 0 520 1340" role="img" aria-labelledby="${copy.id}-title ${copy.id}-description">
   <title id="${copy.id}-title">${escapeXml(copy.title)}</title>
   <desc id="${copy.id}-description">${escapeXml(copy.description)}</desc>
-  <rect width="1200" height="860" rx="30" fill="#0B0D0E"/>
-  <rect x="36" y="34" width="1128" height="792" rx="22" fill="#15191B" stroke="#596367" stroke-width="2"/>
-  <rect x="68" y="66" width="116" height="30" rx="15" fill="#D7FF3F"/>
-  <text x="126" y="87" text-anchor="middle" fill="#111514" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="14" font-weight="800">TASKMEM</text>
-  <text x="68" y="136" fill="#F4F7F5" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="34" font-weight="760">${escapeXml(copy.headline)}</text>
-  <text x="68" y="169" fill="#AEB8B5" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18">${escapeXml(copy.subtitle)}</text>
+  <rect width="520" height="1340" rx="26" fill="#0B0D0E"/>
+  <rect x="16" y="24" width="488" height="1292" rx="20" fill="#15191B" stroke="#596367" stroke-width="2"/>
+  <rect x="32" y="48" width="116" height="30" rx="15" fill="#D7FF3F"/>
+  <text x="90" y="69" text-anchor="middle" fill="#111514" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="14" font-weight="800">TASKMEM</text>
+  <text x="32" y="118" fill="#F4F7F5" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="28" font-weight="760">${escapeXml(copy.headline)}</text>
+  <text x="32" y="150" fill="#AEB8B5" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="17">${escapeXml(copy.subtitle)}</text>
 
   <g font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
-    <text x="68" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.5">${escapeXml(copy.firstStep)}</text>
-    <rect x="68" y="234" width="650" height="500" rx="18" fill="#202629" stroke="#4A5559"/>
-    <circle cx="94" cy="260" r="6" fill="#FF706B"/>
-    <circle cx="114" cy="260" r="6" fill="#F3C969"/>
-    <circle cx="134" cy="260" r="6" fill="#73D89A"/>
-    <text x="158" y="266" fill="#AEB8B5" font-size="13" font-weight="650">${escapeXml(copy.firstSession)}</text>
+    <text x="32" y="190" fill="#D7FF3F" font-size="14" font-weight="800" letter-spacing="1.2">${escapeXml(copy.firstStep)}</text>
+    <rect x="32" y="206" width="456" height="546" rx="18" fill="#202629" stroke="#4A5559"/>
+    <circle cx="52" cy="234" r="6" fill="#FF706B"/>
+    <circle cx="72" cy="234" r="6" fill="#F3C969"/>
+    <circle cx="92" cy="234" r="6" fill="#73D89A"/>
+    <text x="116" y="240" fill="#AEB8B5" font-size="15" font-weight="650">${escapeXml(copy.firstSession)}</text>
 
-    <text x="690" y="302" text-anchor="end" fill="#AEB8B5" font-size="10" font-weight="800" letter-spacing="1">${escapeXml(copy.userLabel)}</text>
-    <rect x="344" y="310" width="346" height="46" rx="16" fill="#D7FF3F"/>
-    <text x="669" y="339" text-anchor="end" fill="#111514" font-size="15" font-weight="720">${escapeXml(copy.userMessage)}</text>
+    <text x="472" y="274" text-anchor="end" fill="#AEB8B5" font-size="14" font-weight="800" letter-spacing="1">${escapeXml(copy.userLabel)}</text>
+    <rect x="130" y="284" width="342" height="52" rx="17" fill="#D7FF3F"/>
+    <text x="301" y="317" text-anchor="middle" fill="#111514" font-size="18" font-weight="720">${escapeXml(copy.userMessage)}</text>
 
-    <text x="94" y="378" fill="#AEB8B5" font-size="10" font-weight="800" letter-spacing="1">${escapeXml(copy.agentLabel)}</text>
-    <rect x="94" y="386" width="390" height="66" rx="16" fill="#2B3336"/>
-    <text x="112" y="412" fill="#F4F7F5" font-size="15" font-weight="690">${escapeXml(copy.agentOfferLine1)}</text>
-    <text x="112" y="436" fill="#C8D0CD" font-size="15">${escapeXml(copy.agentOfferLine2)}</text>
+    <text x="48" y="360" fill="#AEB8B5" font-size="14" font-weight="800" letter-spacing="1">${escapeXml(copy.agentLabel)}</text>
+    <rect x="48" y="370" width="370" height="70" rx="17" fill="#2B3336"/>
+    <text x="68" y="398" fill="#F4F7F5" font-size="18" font-weight="690">${escapeXml(copy.agentOfferLine1)}</text>
+    <text x="68" y="423" fill="#C8D0CD" font-size="18">${escapeXml(copy.agentOfferLine2)}</text>
 
-    <rect x="472" y="466" width="218" height="44" rx="15" fill="#D7FF3F"/>
-    <text x="669" y="494" text-anchor="end" fill="#111514" font-size="15" font-weight="800">${escapeXml(copy.enable)}</text>
+    <rect x="270" y="456" width="202" height="48" rx="16" fill="#D7FF3F"/>
+    <text x="371" y="487" text-anchor="middle" fill="#111514" font-size="18" font-weight="800">${escapeXml(copy.enable)}</text>
 
-    <rect x="94" y="524" width="450" height="66" rx="16" fill="#2B3336"/>
-    <text x="112" y="550" fill="#F4F7F5" font-size="15" font-weight="690">${escapeXml(copy.proposalLine1)}</text>
-    <text x="112" y="574" fill="#C8D0CD" font-size="15">${escapeXml(copy.proposalLine2)}</text>
+    <rect x="48" y="520" width="400" height="70" rx="17" fill="#2B3336"/>
+    <text x="68" y="548" fill="#F4F7F5" font-size="18" font-weight="690">${escapeXml(copy.proposalLine1)}</text>
+    <text x="68" y="573" fill="#C8D0CD" font-size="18">${escapeXml(copy.proposalLine2)}</text>
 
-    <rect x="548" y="604" width="142" height="44" rx="15" fill="#D7FF3F"/>
-    <text x="669" y="632" text-anchor="end" fill="#111514" font-size="15" font-weight="800">${escapeXml(copy.confirm)}</text>
+    <rect x="332" y="606" width="140" height="48" rx="16" fill="#D7FF3F"/>
+    <text x="402" y="637" text-anchor="middle" fill="#111514" font-size="18" font-weight="800">${escapeXml(copy.confirm)}</text>
 
-    <rect x="94" y="666" width="332" height="52" rx="16" fill="#173326" stroke="#4B9B69"/>
-    <text x="112" y="688" fill="#73D89A" font-size="15" font-weight="800">${escapeXml(copy.readyTitle)}</text>
-    <text x="112" y="708" fill="#B7C7BF" font-size="11">${escapeXml(copy.activationProof)}</text>
+    <rect x="48" y="670" width="330" height="62" rx="17" fill="#173326" stroke="#4B9B69"/>
+    <text x="68" y="695" fill="#73D89A" font-size="18" font-weight="800">${escapeXml(copy.readyTitle)}</text>
+    <text x="68" y="718" fill="#B7C7BF" font-size="14">${escapeXml(copy.activationProof)}</text>
 
-    <path d="M742 449 H770" stroke="#768185" stroke-width="3" stroke-linecap="round"/>
-    <path d="M766 442 L776 449 L766 456" fill="none" stroke="#768185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M260 772 V804" stroke="#768185" stroke-width="3" stroke-linecap="round"/>
+    <path d="M253 797 L260 805 L267 797" fill="none" stroke="#768185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 
-    <text x="790" y="218" fill="#D7FF3F" font-size="13" font-weight="800" letter-spacing="1.2">${escapeXml(copy.resumeStep)}</text>
-    <rect x="790" y="234" width="342" height="500" rx="18" fill="#202629" stroke="#4A5559"/>
-    <circle cx="816" cy="260" r="6" fill="#FF706B"/>
-    <circle cx="836" cy="260" r="6" fill="#F3C969"/>
-    <circle cx="856" cy="260" r="6" fill="#73D89A"/>
-    <text x="880" y="266" fill="#AEB8B5" font-size="13" font-weight="650">${escapeXml(copy.freshSession)}</text>
+    <text x="32" y="838" fill="#D7FF3F" font-size="14" font-weight="800" letter-spacing="1.2">${escapeXml(copy.resumeStep)}</text>
+    <rect x="32" y="854" width="456" height="360" rx="18" fill="#202629" stroke="#4A5559"/>
+    <circle cx="52" cy="882" r="6" fill="#FF706B"/>
+    <circle cx="72" cy="882" r="6" fill="#F3C969"/>
+    <circle cx="92" cy="882" r="6" fill="#73D89A"/>
+    <text x="116" y="888" fill="#AEB8B5" font-size="15" font-weight="650">${escapeXml(copy.freshSession)}</text>
 
-    <text x="1106" y="316" text-anchor="end" fill="#AEB8B5" font-size="10" font-weight="800" letter-spacing="1">${escapeXml(copy.userLabel)}</text>
-    <rect x="934" y="324" width="172" height="48" rx="16" fill="#D7FF3F"/>
-    <text x="1085" y="354" text-anchor="end" fill="#111514" font-size="17" font-weight="800">${escapeXml(copy.resumeCommand)}</text>
+    <text x="472" y="922" text-anchor="end" fill="#AEB8B5" font-size="14" font-weight="800" letter-spacing="1">${escapeXml(copy.userLabel)}</text>
+    <rect x="332" y="932" width="140" height="50" rx="17" fill="#D7FF3F"/>
+    <text x="402" y="964" text-anchor="middle" fill="#111514" font-size="18" font-weight="800">${escapeXml(copy.resumeCommand)}</text>
 
-    <text x="816" y="398" fill="#AEB8B5" font-size="10" font-weight="800" letter-spacing="1">${escapeXml(copy.agentLabel)}</text>
-    <rect x="816" y="406" width="290" height="214" rx="16" fill="#2B3336"/>
-    <text x="836" y="440" fill="#73D89A" font-size="18" font-weight="800">${escapeXml(copy.restoredTitle)}</text>
-    <text x="836" y="477" fill="#F4F7F5" font-size="17" font-weight="740">${escapeXml(copy.restoredProject)}</text>
-    <line x1="836" y1="495" x2="1086" y2="495" stroke="#465054"/>
-    <text x="836" y="526" fill="#AEB8B5" font-size="13">${escapeXml(copy.stageLabel)}</text>
-    <text x="1086" y="526" text-anchor="end" fill="#F4F7F5" font-size="14" font-weight="720">${escapeXml(localizedValues.stage)}</text>
-    <text x="836" y="558" fill="#AEB8B5" font-size="13">${escapeXml(copy.nextLabel)}</text>
-    <text x="836" y="585" fill="#F4F7F5" font-size="14" font-weight="720">${escapeXml(localizedValues.nextStep)}</text>
+    <text x="48" y="1006" fill="#AEB8B5" font-size="14" font-weight="800" letter-spacing="1">${escapeXml(copy.agentLabel)}</text>
+    <rect x="48" y="1016" width="424" height="178" rx="17" fill="#2B3336"/>
+    <text x="68" y="1048" fill="#73D89A" font-size="20" font-weight="800">${escapeXml(copy.restoredTitle)}</text>
+    <text x="68" y="1082" fill="#F4F7F5" font-size="19" font-weight="740">${escapeXml(copy.restoredProject)}</text>
+    <line x1="68" y1="1098" x2="452" y2="1098" stroke="#465054"/>
+    <text x="68" y="1127" fill="#AEB8B5" font-size="14">${escapeXml(copy.stageLabel)}</text>
+    <text x="452" y="1127" text-anchor="end" fill="#F4F7F5" font-size="18" font-weight="720">${escapeXml(localizedValues.stage)}</text>
+    <text x="68" y="1156" fill="#AEB8B5" font-size="14">${escapeXml(copy.nextLabel)}</text>
+    <text x="68" y="1182" fill="#F4F7F5" font-size="18" font-weight="720">${escapeXml(localizedValues.nextStep)}</text>
   </g>
 
-  <line x1="68" y1="766" x2="1132" y2="766" stroke="#3D4649"/>
-  <text x="68" y="808" fill="#C8D0CD" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="15">${escapeXml(copy.footer)}</text>
-  <text x="1132" y="808" text-anchor="end" fill="#7F8B8F" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12">${escapeXml(copy.walkthrough)}</text>
+  <line x1="32" y1="1238" x2="488" y2="1238" stroke="#3D4649"/>
+  <text x="32" y="1277" fill="#C8D0CD" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="15">${escapeXml(copy.footer)}</text>
 </svg>
 `;
 }
