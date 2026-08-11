@@ -577,11 +577,17 @@ test('staged publishing binds required dispatch commit and artifact checksum bef
   assert.ok(source.includes('[[ "$ACTUAL_COMMIT" == "$EXPECTED_COMMIT" ]]'));
   assert.ok(source.includes('sha256sum "$ARTIFACT"'));
   assert.ok(source.includes('[[ "$ACTUAL_ARTIFACT_SHA256" == "$EXPECTED_ARTIFACT_SHA256" ]]'));
+  assert.match(source, /npm pack --pack-destination "\$PACK_DIR"/);
+  assert.ok(source.includes('sha256sum "$STAGING_PACK"'));
+  assert.ok(source.includes('[[ "$ACTUAL_STAGING_SHA256" == "$EXPECTED_ARTIFACT_SHA256" ]]'));
+  assert.ok(source.includes('cmp -- "$CANONICAL_ARTIFACT" "$STAGING_PACK"'));
 
   const stagePublish = source.indexOf('npm stage publish');
   for (const guard of [
     '[[ "$ACTUAL_COMMIT" == "$EXPECTED_COMMIT" ]]',
     '[[ "$ACTUAL_ARTIFACT_SHA256" == "$EXPECTED_ARTIFACT_SHA256" ]]',
+    '[[ "$ACTUAL_STAGING_SHA256" == "$EXPECTED_ARTIFACT_SHA256" ]]',
+    'cmp -- "$CANONICAL_ARTIFACT" "$STAGING_PACK"',
   ]) {
     assert.ok(source.indexOf(guard) < stagePublish, `${guard} must run before npm stage publish`);
   }

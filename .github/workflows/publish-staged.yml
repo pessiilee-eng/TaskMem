@@ -55,5 +55,20 @@ jobs:
       - run: node scripts/verify-packed-artifact.mjs "${{ steps.artifact.outputs.tarball }}"
       - run: node scripts/generate-demos.mjs --tarball "${{ steps.artifact.outputs.tarball }}" --check
       - run: npm install -g npm@11.15.0
+      - name: Verify the staging pack is the canonical artifact
+        shell: bash
+        env:
+          CANONICAL_ARTIFACT: ${{ steps.artifact.outputs.tarball }}
+          EXPECTED_ARTIFACT_SHA256: ${{ inputs.expected_artifact_sha256 }}
+        run: |
+          PACK_DIR="$RUNNER_TEMP/taskmem-stage-pack"
+          mkdir -p "$PACK_DIR"
+          npm pack --pack-destination "$PACK_DIR" >/dev/null
+          STAGING_PACK="$PACK_DIR/$(basename "$CANONICAL_ARTIFACT")"
+          ACTUAL_STAGING_SHA256="$(sha256sum "$STAGING_PACK" | awk '{print $1}')"
+          [[ "$ACTUAL_STAGING_SHA256" == "$EXPECTED_ARTIFACT_SHA256" ]] || { echo "npm 11.15 staging pack does not match expected_artifact_sha256" >&2; exit 1; }
+          cmp -- "$CANONICAL_ARTIFACT" "$STAGING_PACK"
       - name: Create stage only
-        run: npm stage publish "${{ steps.artifact.outputs.tarball }}"
+        # The staging command packs the current package directory. Its optional
+        # package-spec is not a local tarball path.
+        run: npm stage publish
