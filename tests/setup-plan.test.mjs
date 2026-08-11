@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   applySetupPlan,
+  applyUninstallPlan,
   buildSetupPlan,
   buildUninstallPlan,
   doctorTaskmem,
@@ -119,5 +120,59 @@ test('setup apply preserves an explicit second safe PATH launcher choice', () =>
     assert.equal(applySetupPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, context).ok, true);
     assert.equal(existsSync(join(second, 'taskmem')), true);
     assert.equal(existsSync(join(fx.home, '.local', 'bin', 'taskmem')), false);
+  } finally { fx.cleanup(); }
+});
+
+test('setup applies, verifies, and uninstalls Qoder and QoderWork documented user-level surfaces', () => {
+  const fx = fixture();
+  try {
+    mkdirSync(join(fx.home, '.qoder'), { recursive: true });
+    mkdirSync(join(fx.home, '.qoderwork', 'skills'), { recursive: true });
+    writeFileSync(join(fx.home, '.qoder', 'settings.json'), '{"qoder":true}');
+    writeFileSync(join(fx.home, '.qoderwork', 'settings.json'), '{"qoderwork":true}');
+    const args = { ...fx.args, agents: 'qoder,qoder_work' };
+    const plan = buildSetupPlan(args, fx.context);
+    assert.deepEqual(plan.integrations, ['qoder', 'qoder_work']);
+    const paths = plan.operations.map(operation => operation.path);
+    assert.equal(paths.includes(join(realpathSync(fx.home), '.qoder', 'settings.json')), true);
+    assert.equal(paths.includes(join(realpathSync(fx.home), '.qoderwork', 'settings.json')), true);
+    assert.equal(paths.includes(join(realpathSync(fx.home), '.qoderwork', 'skills', 'taskmem')), true);
+    assert.equal(applySetupPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, fx.context).ok, true);
+    assert.match(readFileSync(join(fx.home, '.qoderwork', 'skills', 'taskmem', 'SKILL.md'), 'utf8'), /TaskMem cross-session continuity/);
+    const doctor = doctorTaskmem(args, fx.context);
+    assert.equal(doctor.ready, true);
+    assert.deepEqual(doctor.integrations, { qoder: 'healthy', qoder_work: 'healthy' });
+    const skillDirectory = join(fx.home, '.qoderwork', 'skills', 'taskmem');
+    writeFileSync(join(skillDirectory, 'unmanaged.txt'), 'user content\n');
+    assert.equal(doctorTaskmem(args, fx.context).integrations.qoder_work, 'drifted');
+    assert.throws(() => buildUninstallPlan(args, fx.context), /directory drift/);
+    rmSync(join(skillDirectory, 'unmanaged.txt'));
+    const rollbackPlan = buildUninstallPlan(args, fx.context);
+    assert.throws(
+      () => applyUninstallPlan(
+        rollbackPlan,
+        { confirmedPlanSha256: rollbackPlan.plan_sha256 },
+        { ...fx.context, uninstallFailpoint: 'after-provider' },
+      ),
+      /Injected uninstall failure/,
+    );
+    assert.equal(doctorTaskmem(args, fx.context).integrations.qoder_work, 'healthy');
+    const uninstall = buildUninstallPlan(args, fx.context);
+    assert.equal(applyUninstallPlan(uninstall, { confirmedPlanSha256: uninstall.plan_sha256 }, fx.context).ok, true);
+    assert.equal(readFileSync(join(fx.home, '.qoder', 'settings.json'), 'utf8'), '{"qoder":true}');
+    assert.equal(readFileSync(join(fx.home, '.qoderwork', 'settings.json'), 'utf8'), '{"qoderwork":true}');
+    assert.equal(existsSync(join(fx.home, '.qoderwork', 'skills', 'taskmem')), false);
+  } finally { fx.cleanup(); }
+});
+
+test('setup refuses to replace an existing unmanaged QoderWork Skill directory', () => {
+  const fx = fixture();
+  try {
+    mkdirSync(join(fx.home, '.qoderwork', 'skills', 'taskmem'), { recursive: true });
+    writeFileSync(join(fx.home, '.qoderwork', 'skills', 'taskmem', 'notes.txt'), 'user content\n');
+    assert.throws(
+      () => buildSetupPlan({ ...fx.args, agents: 'qoder_work' }, fx.context),
+      /unmanaged QoderWork Skill directory/,
+    );
   } finally { fx.cleanup(); }
 });

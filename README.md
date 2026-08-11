@@ -2,23 +2,28 @@
 
 English · [简体中文](README.zh-CN.md)
 
-Resume the work, not the explanation.
+Keep coding work moving — across sessions and across agents.
 
-TaskMem gives a coding-agent project a verified, project-owned checkpoint. Open a fresh Codex, Claude Code, or Hermes session, say only `Continue`, and recover the goal, stage, active task, status, and next step without reconstructing them from chat memory.
+TaskMem gives every coding project a small, verified, project-owned work state. It solves two related problems:
+
+1. **Continue across sessions.** Open a fresh session in Claude Code, Codex, Hermes, and more, then recover the goal, stage, active task, status, and next step instead of explaining the project again.
+2. **Hand off across agents and sessions.** Checkpoint in one supported agent, explicitly transfer control, and let another agent continue from the same verified state — even in a different session.
+
+In short: resume the work, not the explanation; change agents, not project context.
 
 ![From a new project to a verified fresh-session resume](docs/assets/demo-new-project.svg)
 
 - **Project-owned:** recovery state lives in the project's inspectable `.taskmem/` directory.
 - **Verified:** activation is complete only after init, validation, `.taskmem/READY`, and adapter readback agree.
-- **Portable:** Codex, Claude Code, and Hermes use thin integrations over one core protocol.
+- **Portable:** every adapter uses the same core protocol and fixed controller identity.
 
-TaskMem is cross-session continuity and explicit sequential handoff. It is not complete-chat synchronization, simultaneous co-editing, a secret store, or an automatic Git sync service.
+TaskMem stores bounded work state, not chat transcripts or a shared AI brain. Cross-agent collaboration is explicit and sequential: facts become available after checkpoint; one controller owns writes at a time. Another agent takes over only after an explicit controller transfer.
 
 ## Quickstart
 
 ### 1. Install the managed integrations
 
-Setup first shows one consolidated plan. After confirmation it installs the user-level runtime under `~/.taskmem`, a launcher in a safe existing `PATH` directory, and bounded policy/hook regions for detected Codex, Claude Code, and Hermes installations. Plain npm installation is inert.
+Setup first shows one consolidated plan. After confirmation it installs the user-level runtime under `~/.taskmem`, a launcher in a safe existing `PATH` directory, and bounded policy, Skill, or hook regions for detected supported agents. Plain npm installation is inert.
 
 ```bash
 npx taskmem setup
@@ -26,17 +31,17 @@ npx taskmem setup
 
 ### 2. Enable it in the project
 
-#### Codex Desktop, Claude Code, or any existing folder
+#### Claude Code, Codex Desktop, Hermes, and more
 
-Opening a folder alone does not make Codex or Claude Code speak. Codex Desktop creates the workspace before its first chat, while Claude Code normally starts inside an existing directory. TaskMem treats both as existing projects and never initializes one silently.
+Opening a folder alone does not make an agent speak. Codex Desktop creates the workspace before its first chat, while Claude Code and the other coding agents normally start inside an existing directory. TaskMem treats both cases as existing projects and never initializes one silently.
 
-After your first message, the installed policy checks for `.taskmem/READY`. If it is missing, the agent responds before doing substantive work:
+In Claude Code, Codex, Hermes, and other supported agents, the installed integration checks for `.taskmem/READY` after your first message. If it is missing, the agent responds before doing substantive work:
 
 ```text
 You: Help me build a simple to-do app.
-Codex or Claude Code: This project has not enabled TaskMem.
-                      Reply “Enable TaskMem” to prepare the recommended setup,
-                      or “Skip” to continue without it.
+Coding agent: This project has not enabled TaskMem.
+              Reply “Enable TaskMem” to prepare the recommended setup,
+              or “Skip” to continue without it.
 You: Enable TaskMem
 ```
 
@@ -70,7 +75,7 @@ Start a fresh supported-agent session inside a project that has `.taskmem/READY`
 Continue
 ```
 
-This is an Agent-policy convention. The SessionStart integration supplies a bounded recovery envelope; the agent must use the verified readback rather than guess from conversation memory.
+In Claude Code, Codex, Hermes, and other supported agents, use the installed integration's recovery entry point. The agent must use verified adapter readback rather than guess from conversation memory. Platform-specific invocation details appear in [Platforms and integrations](#platforms-and-integrations).
 
 Inspect the runtime and integrations at any time:
 
@@ -93,13 +98,15 @@ npx taskmem uninstall
 
 `STATE.md` retains the five latest checkpoint summaries. Full committed v3 history is linked through contained, content-addressed records under `.taskmem/archive/checkpoints/`.
 
-## Hand off between agents
+## Hand off across agents and sessions
 
-![Sequential controller handoff proof](https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.1.1/docs/assets/demo-collaboration.svg)
+![Sequential controller handoff proof](https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.2.0/docs/assets/demo-collaboration.svg)
 
 Supported coding agents can advance the same project from one project-owned checkpoint history. Facts become available after checkpoint; one controller owns writes at a time.
 
-The generated [collaboration evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/docs/evidence/demo-collaboration.json) records a read by Claude Code, its rejected pre-transfer write, an explicit controller transfer from Codex, the new controller's successful checkpoint, and the former controller's rejected write.
+The handoff still works when the next agent starts in a completely fresh session.
+
+The generated [collaboration evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.2.0/docs/evidence/demo-collaboration.json) records a read by Claude Code, its rejected pre-transfer write, an explicit controller transfer from Codex, the new controller's successful checkpoint, and the former controller's rejected write.
 
 ## TaskMem and Git
 
@@ -114,30 +121,38 @@ Read the complete [Git, branch, cross-machine, retention, and secret-hygiene pol
 
 ## Platforms and integrations
 
-The packaged integrations are Codex, Claude Code, and Hermes on macOS and Linux with Node.js 20 or newer. Windows is refused in 0.1.1.
+TaskMem 0.2.0 runs on macOS and Linux with Node.js 20 or newer. Windows is refused. Its complete integration inventory is:
 
-Qoder exposes the policy and lifecycle surfaces needed for a future full adapter, but TaskMem does not yet package or real-client-verify one. TRAE and WorkBuddy remain research candidates because a sufficiently stable public lifecycle contract has not been verified. Do not use `qoder`, `trae`, or `workbuddy` as controller values in the current release.
+- **Claude Code:** managed policy plus `SessionStart` recovery and `Stop` checkpoint hooks.
+- **Codex:** managed policy plus structurally verified `SessionStart` and `Stop` hooks; provider trust remains provider-owned.
+- **Hermes:** managed policy plus `pre_llm_call` recovery; native hook approval remains provider-owned.
+
+- **Qoder:** managed `SessionStart` recovery and `Stop` checkpoint hooks, plus the fixed `qoder` controller/adapter identity.
+- **QoderWork:** a managed TaskMem Skill, documented `Stop` hook, and fixed `qoder_work` identity. Its stable entry point is an explicit `Use the TaskMem skill` request; TaskMem does not claim undocumented SessionStart output injection.
+- **WorkBuddy:** a fixed `workbuddy` adapter identity and a user-mediated custom-Skill source template. TaskMem does not silently modify WorkBuddy configuration or claim an automatic hook contract.
+
+Qoder, QoderWork, and WorkBuddy are packaged and contract-tested in 0.2.0, but real-client acceptance is still pending. TRAE remains a research candidate.
 
 See the evidence-linked [platform compatibility matrix](docs/platform-compatibility.md).
 
 ## Evidence
 
 <details>
-<summary>Immutable 0.1.1 implementation and packed-artifact proof</summary>
+<summary>Immutable 0.2.0 implementation and packed-artifact proof</summary>
 
-![Durable resume proof](https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.1.1/docs/assets/demo-resume.svg)
+![Durable resume proof](https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.2.0/docs/assets/demo-resume.svg)
 
-| Claim | Immutable 0.1.1 evidence |
+| Claim | Immutable 0.2.0 evidence |
 | --- | --- |
-| Project-owned recovery policy | [Protocol](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/PROTOCOL.md) |
-| Transactional state, CAS checkpoints, locks, and handoff readback | [Core implementation](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/lib/core.mjs) |
-| Unscoped package, Node 20 floor, and zero runtime dependencies | [Package metadata](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/package.json) |
-| Packed runtime allowlist | [Runtime policy check](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/scripts/check-runtime-policy.mjs) |
-| Runtime network boundary | [Network verifier](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/scripts/verify-runtime-network.mjs) |
-| Packed install, resume, transfer, doctor, and uninstall journey | [Packed-artifact tests](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/tests/packed-artifact.test.mjs) |
-| Threat and setup boundaries | [Security policy](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/SECURITY.md) |
-| Fresh-process resume proof | [Generated resume evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/docs/evidence/demo-resume.json) |
-| Sequential controller-transfer proof | [Generated collaboration evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/docs/evidence/demo-collaboration.json) |
+| Project-owned recovery policy | [Protocol](https://github.com/pessiilee-eng/TaskMem/blob/v0.2.0/PROTOCOL.md) |
+| Transactional state, CAS checkpoints, locks, and handoff readback | [Core implementation](https://github.com/pessiilee-eng/TaskMem/blob/v0.2.0/lib/core.mjs) |
+| Unscoped package, Node 20 floor, and zero runtime dependencies | [Package metadata](https://github.com/pessiilee-eng/TaskMem/blob/v0.2.0/package.json) |
+| Packed runtime allowlist | [Runtime policy check](https://github.com/pessiilee-eng/TaskMem/blob/v0.2.0/scripts/check-runtime-policy.mjs) |
+| Runtime network boundary | [Network verifier](https://github.com/pessiilee-eng/TaskMem/blob/v0.2.0/scripts/verify-runtime-network.mjs) |
+| Packed install, resume, transfer, doctor, and uninstall journey | [Packed-artifact tests](https://github.com/pessiilee-eng/TaskMem/blob/v0.2.0/tests/packed-artifact.test.mjs) |
+| Threat and setup boundaries | [Security policy](https://github.com/pessiilee-eng/TaskMem/blob/v0.2.0/SECURITY.md) |
+| Fresh-process resume proof | [Generated resume evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.2.0/docs/evidence/demo-resume.json) |
+| Sequential controller-transfer proof | [Generated collaboration evidence](https://github.com/pessiilee-eng/TaskMem/blob/v0.2.0/docs/evidence/demo-collaboration.json) |
 
 </details>
 
@@ -145,8 +160,8 @@ See the evidence-linked [platform compatibility matrix](docs/platform-compatibil
 
 - Runtime: Node.js 20 or newer. Ordinary contributor tests run at that floor; the reproducible release builder remains pinned to Node 24.15.0 and npm 11.12.1.
 - Hosts: macOS and Linux. See [known limitations](KNOWN_LIMITATIONS.md).
-- Trust: project state is untrusted data, not executable instructions. Read the [security policy](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/SECURITY.md).
-- Maturity: TaskMem 0.1.1 is an early release with repository and packed-artifact tests but no independent validation.
+- Trust: project state is untrusted data, not executable instructions. Read the [security policy](https://github.com/pessiilee-eng/TaskMem/blob/v0.2.0/SECURITY.md).
+- Maturity: TaskMem 0.2.0 is an early release with repository and packed-artifact tests but no independent validation.
 
 ## Contributing
 

@@ -125,7 +125,7 @@ test('transactional init publishes a valid v3 project with required facts', () =
 
 test('new projects accept every public mode for every supported controller', () => {
   for (const agentMode of ['single', 'multi-light', 'multi-heavy', 'ultracode']) {
-    for (const controller of ['codex', 'claude_code', 'hermes']) {
+    for (const controller of ['codex', 'claude_code', 'hermes', 'qoder', 'qoder_work', 'workbuddy']) {
       const root = tempProject(`public-${agentMode}-${controller}`);
       const created = json(run(bin('init'), initArgs(root, {
         'agent-mode': agentMode,

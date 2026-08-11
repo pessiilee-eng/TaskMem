@@ -54,7 +54,7 @@ function createLegacyMultiFixture() {
 test('public mode exports distinguish v3 writes from legacy reads', () => {
   assert.deepEqual(AGENT_MODES, new Set(['single', 'multi-light', 'multi-heavy', 'ultracode']));
   assert.deepEqual(READ_COMPAT_AGENT_MODES, new Set([...AGENT_MODES, 'multi']));
-  assert.deepEqual(CONTROLLERS, new Set(['codex', 'claude_code', 'hermes']));
+  assert.deepEqual(CONTROLLERS, new Set(['codex', 'claude_code', 'hermes', 'qoder', 'qoder_work', 'workbuddy']));
 });
 
 test('every public mode initializes for every supported controller', () => {

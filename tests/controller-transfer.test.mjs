@@ -203,7 +203,7 @@ test('v3 handoff requires its source writer and preserves destination ownership 
 
 test('adapters append their own writer identity for writes but preserve read-only resume', () => {
   const root = project('adapters');
-  for (const name of ['codex', 'claude-code', 'hermes']) {
+  for (const name of ['codex', 'claude-code', 'hermes', 'qoder', 'qoder-work', 'workbuddy']) {
     const resumed = json(run(adapter(name), ['resume', '--root', root, '--json']));
     assert.equal(resumed.controller, 'codex');
   }
@@ -215,7 +215,10 @@ test('adapters append their own writer identity for writes but preserve read-onl
 });
 
 test('each controller adapter overrides a spoofed writer identity with its canonical controller name', () => {
-  for (const [script, controller] of [['codex', 'codex'], ['claude-code', 'claude_code'], ['hermes', 'hermes']]) {
+  for (const [script, controller] of [
+    ['codex', 'codex'], ['claude-code', 'claude_code'], ['hermes', 'hermes'],
+    ['qoder', 'qoder'], ['qoder-work', 'qoder_work'], ['workbuddy', 'workbuddy'],
+  ]) {
     const root = project(`adapter-${controller}`, controller);
     const logged = json(run(adapter(script), [
       'log', '--root', root, '--held', held(root), '--reason', 'adapter canonical identity', '--agent', 'spoofed-writer', '--json',

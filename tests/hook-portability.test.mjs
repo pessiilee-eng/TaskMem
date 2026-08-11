@@ -45,6 +45,12 @@ function hermes(root, sessionId, env = {}) {
   });
 }
 
+function nodeHook(name, { cwd, input, env = {} }) {
+  return spawnSync(process.execPath, [join(packageRoot, 'adapters', `${name}.mjs`)], {
+    encoding: 'utf8', cwd, input: JSON.stringify(input), env: { ...process.env, ...env }, timeout: 2_000,
+  });
+}
+
 test('Claude shell hooks are stable two-line launchers for adjacent Node entrypoints', () => {
   for (const name of ['claude-session-start', 'claude-stop-check']) {
     const wrapper = readFileSync(join(packageRoot, 'adapters', `${name}.sh`), 'utf8');
@@ -158,6 +164,48 @@ test('Stop hooks use payload cwd, enforce controller ownership, and print exact 
   } finally {
     codexProject.cleanup();
     claudeProject.cleanup();
+  }
+});
+
+test('Qoder SessionStart injects policy plus verified recovery and Qoder-family Stop contracts remain provider-native', () => {
+  const qoderProject = project('Qoder Project', 'qoder');
+  const qoderWorkProject = project('QoderWork Project', 'qoder_work');
+  try {
+    const start = nodeHook('qoder-session-start', {
+      cwd: qoderProject.parent,
+      input: { cwd: qoderProject.root, hook_event_name: 'SessionStart' },
+    });
+    assert.equal(start.status, 0, start.stderr || start.stdout);
+    const response = JSON.parse(start.stdout);
+    assert.equal(response.hookSpecificOutput.hookEventName, 'SessionStart');
+    assert.match(response.hookSpecificOutput.additionalContext, /TaskMem Agent Policy \(qoder\)/);
+    assert.match(response.hookSpecificOutput.additionalContext, /"kind":"taskmem\.recovery"/);
+    assert.match(response.hookSpecificOutput.additionalContext, /"project_name":"Qoder Project"/);
+
+    for (const fx of [qoderProject, qoderWorkProject]) {
+      const changed = join(fx.root, 'changed.txt');
+      writeFileSync(changed, 'changed\n');
+      const future = new Date(Date.now() + 5_000);
+      utimesSync(changed, future, future);
+    }
+    const qoderStop = nodeHook('qoder-stop-check', {
+      cwd: qoderProject.parent,
+      input: { cwd: qoderProject.root, stop_hook_active: false },
+    });
+    assert.equal(qoderStop.status, 0, qoderStop.stderr || qoderStop.stdout);
+    assert.equal(JSON.parse(qoderStop.stdout).decision, 'block');
+
+    const workStop = nodeHook('qoder-work-stop-check', {
+      cwd: qoderWorkProject.parent,
+      input: { cwd: qoderWorkProject.root, stop_hook_active: false },
+    });
+    assert.equal(workStop.status, 2, workStop.stdout || workStop.stderr);
+    assert.equal(workStop.stdout, '');
+    assert.match(workStop.stderr, /Checkpoint required/);
+    assert.match(workStop.stderr, /--agent qoder_work --json/);
+  } finally {
+    qoderProject.cleanup();
+    qoderWorkProject.cleanup();
   }
 });
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 — 2026-08-11
+
+- Make cross-session continuity and cross-Agent, cross-session handoff the two primary product outcomes in separate English and Simplified Chinese entry pages.
+- Add fixed `qoder`, `qoder_work`, and `workbuddy` controller and adapter identities across initialization, resume, checkpoint, and explicit controller transfer.
+- Add managed Qoder `SessionStart` recovery and `Stop` checkpoint hooks using the documented provider contract.
+- Add a transactionally owned QoderWork TaskMem Skill directory and documented `Stop` guard without claiming unsupported SessionStart context injection.
+- Add a user-mediated WorkBuddy custom-Skill template while deliberately avoiding undocumented automatic settings or lifecycle mutation.
+- Expand setup, drift, rollback, doctor, uninstall, public-copy, packed-artifact, and cross-controller regression coverage for the new integrations.
+
 ## 0.1.1 — 2026-08-06
 
 - Add a one-time first-use activation offer for existing Codex and Claude Code workspaces that do not yet contain `.taskmem/READY`, while keeping initialization explicit and confirmation-gated.

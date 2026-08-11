@@ -40,7 +40,7 @@ Choose the authoritative project state first. Then validate it and let one contr
 
 ## Retention
 
-Normal resume exposes bounded facts. `STATE.md` retains five recent checkpoint summaries, while committed v3 checkpoint records remain in `.taskmem/archive/checkpoints/`. TaskMem 0.1.1 does not automatically garbage-collect that archive. Keep or remove historical project state only through a separately reviewed retention process; never delete a record still referenced by `STATE.md` or another archive record.
+Normal resume exposes bounded facts. `STATE.md` retains five recent checkpoint summaries, while committed v3 checkpoint records remain in `.taskmem/archive/checkpoints/`. TaskMem 0.2.0 does not automatically garbage-collect that archive. Keep or remove historical project state only through a separately reviewed retention process; never delete a record still referenced by `STATE.md` or another archive record.
 
 ## Public repositories and secrets
 

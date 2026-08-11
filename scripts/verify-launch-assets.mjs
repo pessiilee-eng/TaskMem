@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const root = realpathSync.native(dirname(dirname(fileURLToPath(import.meta.url))));
 const assetsRoot = resolve(root, 'docs', 'assets');
 const socialPreview = resolve(assetsRoot, 'social-preview.png');
-const rawPrefix = 'https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.1.1/';
+const rawPrefix = 'https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.2.0/';
 const failures = [];
 
 function check(condition, message) {
@@ -155,7 +155,7 @@ function readmeAssetPaths(readmePath) {
   return urls.map((url) => {
     if (url.startsWith(rawPrefix)) return decodeAssetPath(url.slice(rawPrefix.length), url, readmePath);
     if (/^https?:\/\//.test(url)) {
-      failures.push(`${readmePath} asset URL is not the immutable TaskMem v0.1.1 raw URL: ${url}`);
+      failures.push(`${readmePath} asset URL is not the immutable TaskMem v0.2.0 raw URL: ${url}`);
       return null;
     }
     return decodeAssetPath(url.split(/[?#]/, 1)[0], url, readmePath);

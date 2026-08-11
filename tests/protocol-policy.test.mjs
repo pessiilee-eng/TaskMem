@@ -32,7 +32,7 @@ test('canonical clauses spell out the complete activation, ownership, and handof
   const clause = id => policy.clauses.find(entry => entry.id === id)?.text || '';
 
   assert.deepEqual([...AGENT_MODES], ['single', 'multi-light', 'multi-heavy', 'ultracode']);
-  assert.deepEqual([...CONTROLLERS], ['codex', 'claude_code', 'hermes']);
+  assert.deepEqual([...CONTROLLERS], ['codex', 'claude_code', 'hermes', 'qoder', 'qoder_work', 'workbuddy']);
   assert.match(clause('first-use-activation'), /opening a project alone cannot produce an agent message/i);
   assert.match(clause('first-use-activation'), /after the user's first message.*no \.taskmem\/READY.*before beginning substantive project work/i);
   assert.match(clause('first-use-activation'), /never initialize silently/i);
@@ -42,7 +42,7 @@ test('canonical clauses spell out the complete activation, ownership, and handof
   assert.match(clause('first-use-activation'), /ask only for facts.*complete activation proposal once.*one confirmation/i);
   assert.match(clause('first-use-activation'), /decline.*session/i);
   assert.match(clause('new-project-confirmation'), /single\|multi-light\|multi-heavy\|ultracode/);
-  assert.match(clause('new-project-confirmation'), /codex\|claude_code\|hermes/);
+  assert.match(clause('new-project-confirmation'), /codex\|claude_code\|hermes\|qoder\|qoder_work\|workbuddy/);
   assert.match(clause('new-project-confirmation'), /\/home\/dev\/projects/);
   assert.match(clause('activation-proof'), /project name.*goal.*agent_mode.*controller.*stage.*next step.*source-session/i);
   assert.match(clause('activation-proof'), /\.taskmem\/READY.*validate.*adapter readback/i);
@@ -74,7 +74,7 @@ test('provider renderings preserve semantic parity while changing only runtime v
   });
   const normalize = text => text
     .replaceAll(/\/(codex|claude-code|hermes)\.mjs resume/g, '/<adapter>.mjs resume')
-    .replaceAll(/\b(codex|claude_code|hermes)\b/g, '<provider>');
+    .replaceAll(/\b(codex|claude_code|hermes|qoder|qoder_work|workbuddy)\b/g, '<provider>');
   assert.equal(normalize(rendered[0].content), normalize(rendered[1].content));
   assert.equal(normalize(rendered[0].content), normalize(rendered[2].content));
 });

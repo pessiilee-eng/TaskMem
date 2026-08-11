@@ -24,7 +24,7 @@ import { validateAggregatedCiEvidence } from './aggregate-ci-evidence.mjs';
 export const READINESS_KIND = 'taskmem.release-readiness';
 export const READINESS_VERSION = 1;
 export const RELEASE_PACKAGE = 'taskmem';
-export const RELEASE_VERSION = '0.1.1';
+export const RELEASE_VERSION = '0.2.0';
 export const FINAL_REPOSITORY = 'https://github.com/pessiilee-eng/TaskMem';
 export const RELEASE_NODE_VERSION = '24.15.0';
 export const RELEASE_NPM_VERSION = '11.12.1';
@@ -71,8 +71,8 @@ const CANONICAL_PACKAGE_SCRIPTS = Object.freeze({
   test: 'npm run test:source',
   'test:source': 'node tests/run.mjs && node scripts/run-source-tests.mjs',
   'test:privacy': 'node --test tests/release.test.mjs',
-  'test:artifact': 'node scripts/build-release-artifact.mjs && node scripts/check-runtime-policy.mjs dist/taskmem-0.1.1.tgz && node scripts/verify-packed-artifact.mjs dist/taskmem-0.1.1.tgz',
-  'test:demos': 'node scripts/generate-demos.mjs --tarball dist/taskmem-0.1.1.tgz --check',
+  'test:artifact': 'node scripts/build-release-artifact.mjs && node scripts/check-runtime-policy.mjs dist/taskmem-0.2.0.tgz && node scripts/verify-packed-artifact.mjs dist/taskmem-0.2.0.tgz',
+  'test:demos': 'node scripts/generate-demos.mjs --tarball dist/taskmem-0.2.0.tgz --check',
   'release:check': 'node scripts/rehearse-release.mjs',
 });
 const DEPENDENCY_FIELDS = Object.freeze([
@@ -244,7 +244,7 @@ function validatePackageMetadata(value) {
     'Canonical package.json metadata',
   );
 
-  requireCanonical(value.description, 'Resume coding-agent projects without re-explaining the work.', 'Package description');
+  requireCanonical(value.description, 'Continue coding work across sessions and hand it off safely across agents.', 'Package description');
   requireCanonical(value.license, 'Apache-2.0', 'Package license');
   requireCanonical(value.type, 'module', 'Package module type');
   requireCanonical(value.engines, { node: '>=20' }, 'Package runtime floor');
@@ -263,9 +263,13 @@ function validatePackageMetadata(value) {
   requireCanonical(value.keywords, [
     'coding-agents',
     'project-memory',
+    'cross-session',
+    'agent-handoff',
     'codex',
     'claude-code',
     'hermes',
+    'qoder',
+    'qoderwork',
   ], 'Package keywords');
   requireCanonical(value.publishConfig, { access: 'public' }, 'Package public metadata');
 

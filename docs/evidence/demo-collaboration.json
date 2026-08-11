@@ -3,8 +3,8 @@
   "version": 1,
   "demo": "sequential-collaboration",
   "artifact": {
-    "name": "taskmem-0.1.1.tgz",
-    "sha256": "1d087c1d2f04243e6dc14a1cc475d8cfb7fdda469908bcbdfecac79746572498"
+    "name": "taskmem-0.2.0.tgz",
+    "sha256": "2cedbff3b35c1566cbb7581d60a35c610aeb4fcc5230d17cbb2cadbe32449e74"
   },
   "title": "Sequential collaboration through explicit controller transfer",
   "commands": [
@@ -410,12 +410,12 @@
           {
             "path": ".",
             "type": "directory",
-            "sha256": "85dd4a259137f5c91acb37404e2bdc6032e9742c3b087cce3e9edb2bbafd7bab"
+            "sha256": "bdf94528ce0e6eeaa57a656094aee9b9ccf852804b61cc0436184ffede15d042"
           },
           {
             "path": "PROTOCOL.md",
             "type": "file",
-            "sha256": "a51ff3e8bb286f5219dcbff8e640c1f26df5a4a5f0677b1875cc5bc7ed632a16"
+            "sha256": "fd4bd37b863f0ef15d8e9859bce925500f66162bf88445196dba2c96263328b8"
           },
           {
             "path": "READY",
@@ -492,12 +492,12 @@
           {
             "path": ".",
             "type": "directory",
-            "sha256": "85dd4a259137f5c91acb37404e2bdc6032e9742c3b087cce3e9edb2bbafd7bab"
+            "sha256": "bdf94528ce0e6eeaa57a656094aee9b9ccf852804b61cc0436184ffede15d042"
           },
           {
             "path": "PROTOCOL.md",
             "type": "file",
-            "sha256": "a51ff3e8bb286f5219dcbff8e640c1f26df5a4a5f0677b1875cc5bc7ed632a16"
+            "sha256": "fd4bd37b863f0ef15d8e9859bce925500f66162bf88445196dba2c96263328b8"
           },
           {
             "path": "READY",
@@ -586,12 +586,12 @@
           {
             "path": ".",
             "type": "directory",
-            "sha256": "6b3c02df5c8a2e4762dc4a7d2e8a1bc796ccc1fde15693a90bde7e6874e2d462"
+            "sha256": "ffbbc8934e4615fa6fccdd2efb2331c35ccdfeefae05c575d0246cb978bc3efc"
           },
           {
             "path": "PROTOCOL.md",
             "type": "file",
-            "sha256": "a51ff3e8bb286f5219dcbff8e640c1f26df5a4a5f0677b1875cc5bc7ed632a16"
+            "sha256": "fd4bd37b863f0ef15d8e9859bce925500f66162bf88445196dba2c96263328b8"
           },
           {
             "path": "READY",
@@ -683,12 +683,12 @@
           {
             "path": ".",
             "type": "directory",
-            "sha256": "6b3c02df5c8a2e4762dc4a7d2e8a1bc796ccc1fde15693a90bde7e6874e2d462"
+            "sha256": "ffbbc8934e4615fa6fccdd2efb2331c35ccdfeefae05c575d0246cb978bc3efc"
           },
           {
             "path": "PROTOCOL.md",
             "type": "file",
-            "sha256": "a51ff3e8bb286f5219dcbff8e640c1f26df5a4a5f0677b1875cc5bc7ed632a16"
+            "sha256": "fd4bd37b863f0ef15d8e9859bce925500f66162bf88445196dba2c96263328b8"
           },
           {
             "path": "READY",
@@ -797,12 +797,12 @@
         {
           "path": ".",
           "type": "directory",
-          "sha256": "85dd4a259137f5c91acb37404e2bdc6032e9742c3b087cce3e9edb2bbafd7bab"
+          "sha256": "bdf94528ce0e6eeaa57a656094aee9b9ccf852804b61cc0436184ffede15d042"
         },
         {
           "path": "PROTOCOL.md",
           "type": "file",
-          "sha256": "a51ff3e8bb286f5219dcbff8e640c1f26df5a4a5f0677b1875cc5bc7ed632a16"
+          "sha256": "fd4bd37b863f0ef15d8e9859bce925500f66162bf88445196dba2c96263328b8"
         },
         {
           "path": "READY",
@@ -879,12 +879,12 @@
         {
           "path": ".",
           "type": "directory",
-          "sha256": "d359f99784085c28378f83c5ecee44dbdfecfe901eafe78bd3473e2a8b6adff8"
+          "sha256": "4191dc30fb4b8e48f0f90846ee9ad3c789f72359c8b126723e6dd148990cf0cd"
         },
         {
           "path": "PROTOCOL.md",
           "type": "file",
-          "sha256": "a51ff3e8bb286f5219dcbff8e640c1f26df5a4a5f0677b1875cc5bc7ed632a16"
+          "sha256": "fd4bd37b863f0ef15d8e9859bce925500f66162bf88445196dba2c96263328b8"
         },
         {
           "path": "READY",

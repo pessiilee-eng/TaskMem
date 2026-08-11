@@ -30,7 +30,7 @@ const starCopy =
 const collaborationCopy =
   'Supported coding agents can advance the same project from one project-owned checkpoint history. Facts become available after checkpoint; one controller owns writes at a time.';
 const repository = 'https://github.com/pessiilee-eng/TaskMem';
-const rawRepository = 'https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.1.1';
+const rawRepository = 'https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.2.0';
 const launchDocumentPaths = [
   'docs/launch/README.md',
   'docs/launch/quiet-window.md',
@@ -294,26 +294,26 @@ function removeFixture(...paths) {
   for (const path of paths) rmSync(path, { recursive: true, force: true });
 }
 
-test('README leads from the fresh-session outcome through the shortest safe activation path and then proof', () => {
+test('README leads with cross-session continuity and cross-Agent cross-session handoff before activation and proof', () => {
   assert.match(
     readme,
-    /^# TaskMem\n\nEnglish · \[简体中文\]\(README\.zh-CN\.md\)\n\nResume the work, not the explanation\./,
+    /^# TaskMem\n\nEnglish · \[简体中文\]\(README\.zh-CN\.md\)\n\nKeep coding work moving — across sessions and across agents\./,
   );
   assert.match(
     readme,
-    /Open a fresh Codex, Claude Code, or Hermes session, say only `Continue`, and recover the goal, stage, active task, status, and next step without reconstructing them from chat memory\./,
+    /Continue across sessions[\s\S]*Hand off across agents and sessions/,
   );
   assertInOrder(readme, [
     'docs/assets/demo-new-project.svg',
     '**Project-owned:**',
-    'It is not complete-chat synchronization, simultaneous co-editing, a secret store, or an automatic Git sync service.',
+    'TaskMem stores bounded work state, not chat transcripts or a shared AI brain.',
     '## Quickstart',
     'Setup first shows one consolidated plan.',
     'npx taskmem setup',
-    '#### Codex Desktop, Claude Code, or any existing folder',
-    'Opening a folder alone does not make Codex or Claude Code speak.',
+    '#### Claude Code, Codex Desktop, Hermes, and more',
+    'Opening a folder alone does not make an agent speak.',
     'You: Help me build a simple to-do app.',
-    'Codex or Claude Code: This project has not enabled TaskMem.',
+    'Coding agent: This project has not enabled TaskMem.',
     'Enable TaskMem',
     '.taskmem/READY exists',
     '#### Ask the agent to create the directory too',
@@ -335,9 +335,16 @@ test('README leads from the fresh-session outcome through the shortest safe acti
   assert.match(readme.trimEnd(), new RegExp(`${starCopy.replaceAll('.', '\\.')}\n?$`));
   assert.doesNotMatch(readme, /benchmarking/i);
   assert.doesNotMatch(readme.replace('[简体中文]', ''), /[一-龥]/);
-  assert.match(readmeZh, /Codex 桌面端、Claude Code 或任何已有目录/);
+  assert.match(readmeZh, /跨会话继续工作[\s\S]*跨 Agent、跨会话协同/);
+  assert.match(readmeZh, /Claude Code、Codex 桌面端、Hermes 等/);
   assert.match(readmeZh, /你：帮我做一个简单的待办事项应用。/);
   assert.match(readmeZh, /docs\/assets\/demo-new-project\.zh-CN\.svg/);
+  const englishMainStory = readme.split('## Platforms and integrations')[0];
+  const chineseMainStory = readmeZh.split('## 平台支持')[0];
+  assert.match(englishMainStory, /Claude Code, Codex, Hermes, and more/);
+  assert.match(chineseMainStory, /Claude Code、Codex、Hermes 等受支持 Agent 会话/);
+  assert.doesNotMatch(englishMainStory, /Qoder|WorkBuddy|TRAE/);
+  assert.doesNotMatch(chineseMainStory, /Qoder|WorkBuddy|TRAE/);
 });
 
 test('English and Simplified Chinese entry pages keep first-use commands and capability boundaries aligned', () => {
@@ -365,8 +372,10 @@ test('English and Simplified Chinese entry pages keep first-use commands and cap
   assert.match(readmeZh, /任务开始或切换、验收通过、暂停、交接、会话结束/);
   assert.match(readmeZh, /\[SECURITY\.md\]\(SECURITY\.md\)/);
   assert.match(readmeZh, /\[KNOWN_LIMITATIONS\.md\]\(KNOWN_LIMITATIONS\.md\)/);
-  assert.match(readmeZh, /不要把 `qoder`、`trae` 或 `workbuddy` 写成 controller/);
-  assert.match(readme, /Do not use `qoder`, `trae`, or `workbuddy` as controller values/);
+  assert.match(readmeZh, /QoderWork：.*TaskMem Skill/);
+  assert.match(readmeZh, /WorkBuddy：.*用户主动创建\/导入/);
+  assert.match(readme, /QoderWork:.*managed TaskMem Skill/);
+  assert.match(readme, /WorkBuddy:.*user-mediated custom-Skill source template/);
 });
 
 test('README trust links are immutable, canonical, and map to tracked evidence', () => {
@@ -383,7 +392,7 @@ test('README trust links are immutable, canonical, and map to tracked evidence',
   ];
 
   for (const path of requiredEvidence) {
-    const url = `${repository}/blob/v0.1.1/${path}`;
+    const url = `${repository}/blob/v0.2.0/${path}`;
     assert.match(readme, new RegExp(url.replaceAll('.', '\\.')));
     execFileSync('git', ['ls-files', '--error-unmatch', path], {
       cwd: root,
@@ -395,7 +404,7 @@ test('README trust links are immutable, canonical, and map to tracked evidence',
   assert.ok(repositoryUrls.length >= requiredEvidence.length + 2);
   for (const url of repositoryUrls) {
     assert.ok(
-      url.startsWith(`${repository}/blob/v0.1.1/`) || url.startsWith(`${rawRepository}/`),
+      url.startsWith(`${repository}/blob/v0.2.0/`) || url.startsWith(`${rawRepository}/`),
       `mutable or non-canonical repository URL: ${url}`,
     );
     assert.doesNotMatch(url, /\/(?:main|master)\//);
@@ -1717,7 +1726,7 @@ test('launch asset verifier preserves dimensions, size, SVG, and README asset ch
     {
       name: 'mutable README asset URL',
       mutate(fixture) { writeFileSync(join(fixture, 'README.md'), '![Proof](https://raw.githubusercontent.com/pessiilee-eng/TaskMem/main/docs/assets/demo-resume.svg)\n'); },
-      error: /not the immutable TaskMem v0\.1\.1 raw URL/,
+      error: /not the immutable TaskMem v0\.2\.0 raw URL/,
     },
     {
       name: 'missing README asset',

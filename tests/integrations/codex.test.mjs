@@ -21,7 +21,7 @@ function stableJson(value) {
 }
 
 test('registry exposes deterministic pure integration drivers', () => {
-  assert.deepEqual(integrationDrivers.map(driver => driver.id), ['codex', 'claude_code', 'hermes']);
+  assert.deepEqual(integrationDrivers.map(driver => driver.id), ['codex', 'claude_code', 'hermes', 'qoder', 'qoder_work']);
   for (const method of ['detect', 'planSetup', 'verify', 'planUninstall']) assert.equal(typeof codexIntegration[method], 'function');
   assert.deepEqual(detectIntegrations({ agents: 'codex,hermes' }).map(driver => driver.id), ['codex', 'hermes']);
   assert.throws(() => detectIntegrations({ home: '/missing', env: {}, exists: () => false, executableExists: () => false }), /No supported Agent integrations/);
@@ -30,7 +30,7 @@ test('registry exposes deterministic pure integration drivers', () => {
 test('provider defaults resolve real homes and detection accepts home or executable evidence', () => {
   const [codex, claude, hermes] = integrationDrivers;
   const none = { home: '/home/test', env: {}, exists: () => false, executableExists: () => false };
-  assert.deepEqual(integrationDrivers.map(driver => driver.detect(none).detected), [false, false, false]);
+  assert.deepEqual(integrationDrivers.map(driver => driver.detect(none).detected), [false, false, false, false, false]);
   assert.equal(codex.detect({ ...none, exists: path => path === '/home/test/.codex' }).detected, true);
   assert.equal(claude.detect({ ...none, executableExists: name => name === 'claude' }).detected, true);
   const pathOnly = { home: '/missing', env: {}, path: '/bin', exists: () => false };

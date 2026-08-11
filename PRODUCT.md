@@ -2,21 +2,22 @@
 
 ## Product
 
-TaskMem gives coding-agent projects a verified, project-owned checkpoint that can be recovered in a fresh session or handed to another supported agent without re-explaining the work.
+TaskMem keeps coding work moving across sessions and across agents through a verified, project-owned checkpoint.
 
 ## Primary users
 
 - Developers running long or interruption-prone coding-agent projects.
-- Developers who move sequentially between Codex, Claude Code, and Hermes.
+- Developers who move sequentially between supported agents instead of staying inside one provider and one conversation.
 - Maintainers who need recovery state to be inspectable, bounded, and separate from provider chat history.
 
-## Core job
+## Two primary jobs
 
-After an interruption, let the next supported agent recover the project goal, current stage, active task, status, and next step from local project files, with a verified readback and one recorded writer.
+1. **Cross-session continuity:** after an interruption, let a fresh session recover the project goal, current stage, active task, status, and next step without a new explanation.
+2. **Cross-Agent, cross-session handoff:** let another supported agent take over the same verified state after an explicit checkpoint and controller transfer.
 
 ## Product promise
 
-Resume the work, not the explanation.
+Resume the work, not the explanation. Change agents, not project context.
 
 ## Product boundaries
 

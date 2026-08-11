@@ -1,10 +1,10 @@
 # Known limitations
 
-TaskMem 0.1.1 is an early release. It has extensive repository and packed-artifact tests, but it has not received independent validation. Treat the boundaries below as part of the product contract.
+TaskMem 0.2.0 is an early release. It has extensive repository and packed-artifact tests, but it has not received independent validation. Treat the boundaries below as part of the product contract.
 
 ## Platforms and installation
 
-- Windows is refused before TaskMem plans an operation in 0.1.1. The supported platforms are macOS and Linux with Node.js 20 or newer.
+- Windows is refused before TaskMem plans an operation in 0.2.0. The supported platforms are macOS and Linux with Node.js 20 or newer.
 - Setup selects an existing, user-owned, writable, non-symlinked directory already on `PATH`. If no safe launcher directory exists, setup refuses before mutation. Add a directory such as `~/.local/bin` to `PATH` manually and retry; TaskMem does not edit shell profiles.
 
 ## Checkpoints and collaboration
@@ -18,7 +18,7 @@ TaskMem 0.1.1 is an early release. It has extensive repository and packed-artifa
 ## Git, branches, and retention
 
 - TaskMem does not edit `.gitignore`, commit, push, synchronize across machines, switch branches, merge divergent state, or classify secrets. Teams must choose and review their own transport policy.
-- `STATE.md` bounds normal context to five recent checkpoint summaries, but referenced records under `.taskmem/archive/checkpoints/` are not automatically garbage-collected in 0.1.1.
+- `STATE.md` bounds normal context to five recent checkpoint summaries, but referenced records under `.taskmem/archive/checkpoints/` are not automatically garbage-collected in 0.2.0.
 
 ## Hermes integration
 
@@ -28,7 +28,11 @@ TaskMem 0.1.1 is an early release. It has extensive repository and packed-artifa
 
 ## Other Agent platforms
 
-- Qoder, TRAE, and WorkBuddy are not supported controller values in 0.1.1. Qoder has the strongest documented fit for a future adapter; TRAE and WorkBuddy still lack a fully verified public lifecycle contract for TaskMem's guarantees. See `docs/platform-compatibility.md`.
+- The 0.2.0 npm artifact includes the fixed `codex`, `claude_code`, `hermes`, `qoder`, `qoder_work`, and `workbuddy` controller identities. Integration depth differs by provider as documented below.
+- Qoder and QoderWork have repository tests for their documented configuration contracts but have not completed a real-client journey. Provider behavior or schema drift may still require changes.
+- QoderWork does not receive automatic SessionStart recovery-context injection; its managed Skill performs recovery and its documented Stop hook guards checkpoints.
+- WorkBuddy support is intentionally user-mediated. TaskMem packages a custom-Skill source template and adapter identity but does not modify WorkBuddy settings or claim automatic lifecycle hooks.
+- TRAE remains a research candidate because a stable public hook payload, response, consent, and uninstall contract has not been frozen for TaskMem.
 
 ## Security and validation
 

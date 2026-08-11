@@ -2,23 +2,28 @@
 
 [English](README.md) · 简体中文
 
-继续工作，不必重新解释。
+让编码工作跨会话、跨 Agent 持续推进。
 
-TaskMem 为编码 Agent 项目保存经过核验、归项目所有的 checkpoint。打开一个全新的 Codex、Claude Code 或 Hermes 会话，只说 `继续`，即可恢复项目目标、当前阶段、活动任务、状态和下一步，而不是依赖聊天记忆猜测。
+TaskMem 为每个项目保存一份精简、经过核验、归项目所有的工作状态，主要解决两个问题：
+
+1. **跨会话继续工作。** 打开全新的 Claude Code、Codex、Hermes 等受支持 Agent 会话，直接恢复目标、阶段、活动任务、状态和下一步，不必重新解释项目。
+2. **跨 Agent、跨会话协同。** 一个 Agent 写下 checkpoint 并显式交出控制权，另一个 Agent 即使在新会话里，也能从同一份核验状态继续。
+
+一句话：换会话，不丢工作；换 Agent，不丢上下文。
 
 ![从新项目到新会话恢复的完整路径](docs/assets/demo-new-project.zh-CN.svg)
 
 - **项目所有：** 恢复状态保存在项目中可检查的 `.taskmem/` 目录。
 - **完成可证：** init、validate、`.taskmem/READY` 和 adapter 回读全部一致后，才算启用成功。
-- **跨工具：** Codex、Claude Code 和 Hermes 通过同一套核心协议工作。
+- **跨工具：** 每个 adapter 都使用同一套核心协议和固定 controller 身份。
 
-TaskMem 提供跨会话连续性和显式的顺序交接。它不是完整聊天同步、多人同时写入、秘密存储或自动 Git 同步服务。
+TaskMem 保存的是有限工作状态，不是聊天全文或“共享大脑”。跨 Agent 协同采用显式顺序交接：同一时间只有一个 controller 写入，另一个 Agent 必须在 checkpoint 和 controller 转移完成后接手。
 
 ## 三步开始
 
 ### 1. 安装
 
-Setup 会先展示一份合并后的变更计划。确认后，它才会安装 `~/.taskmem` 用户级运行时、安全 `PATH` 目录中的 launcher，以及检测到的 Codex、Claude Code、Hermes 配置中的受管策略和 Hook 区域。普通 npm 安装本身不会修改配置。
+Setup 会先展示一份合并后的变更计划。确认后，它才会安装 `~/.taskmem` 用户级运行时、安全 `PATH` 目录中的 launcher，以及检测到的受支持 Agent 配置中的受管策略、Skill 或 Hook 区域。普通 npm 安装本身不会修改配置。
 
 ```bash
 npx taskmem setup
@@ -26,17 +31,17 @@ npx taskmem setup
 
 ### 2. 在项目里启用
 
-#### Codex 桌面端、Claude Code 或任何已有目录
+#### Claude Code、Codex 桌面端、Hermes 等
 
-只打开目录时，Codex 和 Claude Code 都不会自行发言。Codex 桌面端会在第一次聊天前创建工作区，Claude Code 通常也从一个已有目录启动；TaskMem 会把两者都视为已有项目，并且绝不会静默初始化。
+只打开目录时，Agent 不会自行发言。Codex 桌面端会在第一次聊天前创建工作区，Claude Code 和其他编码 Agent 通常也从一个已有目录启动；TaskMem 会把这两类情况都视为已有项目，并且绝不会静默初始化。
 
-用户发出第一条消息后，安装策略会检查 `.taskmem/READY`。如果尚未启用，Agent 会在执行实质工作前这样回复：
+在 Claude Code、Codex、Hermes 等受支持 Agent 中，用户发出第一条消息后，已安装的集成会检查 `.taskmem/READY`。如果尚未启用，Agent 会在执行实质工作前这样回复：
 
 ```text
 你：帮我做一个简单的待办事项应用。
-Codex 或 Claude Code：当前项目尚未启用 TaskMem。
-                       回复“启用 TaskMem”可准备推荐配置，
-                       回复“跳过”则继续当前任务且本会话不再提示。
+编码 Agent：当前项目尚未启用 TaskMem。
+            回复“启用 TaskMem”可准备推荐配置，
+            回复“跳过”则继续当前任务且本会话不再提示。
 你：启用 TaskMem
 ```
 
@@ -70,7 +75,7 @@ Agent 会在创建目录前，一次性展示项目名、短横线英文 slug、
 继续
 ```
 
-这是 Agent 策略约定。SessionStart 集成会提供受限的恢复数据；Agent 必须依据核验后的回读继续，不能从聊天记忆重建状态。
+在 Claude Code、Codex、Hermes 等受支持 Agent 中，使用对应集成提供的恢复入口。Agent 必须依据 adapter 的核验回读继续，不能从聊天记忆重建状态。不同平台的调用方式见后面的[平台支持](#平台支持)。
 
 随时检查安装和集成状态：
 
@@ -93,9 +98,9 @@ npx taskmem uninstall
 
 `STATE.md` 只保留最近五条 checkpoint 摘要；完整 v3 历史位于 `.taskmem/archive/checkpoints/` 中受约束、按内容寻址的记录。
 
-## Agent 之间如何交接
+## 如何跨 Agent、跨会话交接
 
-受支持的 Agent 可以在同一套项目 checkpoint 历史上顺序推进。事实在 checkpoint 后可用；同一时间只有一个 controller 拥有写权限。
+受支持的 Agent 可以在同一套项目 checkpoint 历史上顺序推进，即使每次接手都发生在全新会话。事实在 checkpoint 后可用；同一时间只有一个 controller 拥有写权限。
 
 这不是实时协作。完整聊天仍留在各平台会话库中，TaskMem 只保存可接手的有限事实。
 
@@ -112,18 +117,26 @@ TaskMem 不会替你修改 `.gitignore`、commit、push、切分支、合并或�
 
 ## 平台支持
 
-当前打包支持 Codex、Claude Code、Hermes，运行于 Node.js 20+ 的 macOS 和 Linux；0.1.1 会拒绝 Windows。
+TaskMem 0.2.0 运行于 Node.js 20+ 的 macOS 和 Linux，并拒绝 Windows。完整集成清单如下：
 
-Qoder 已公开 TaskMem 所需的规则与生命周期接口，是最适合优先适配的平台，但目前还没有随 TaskMem 打包，也没有完成真实客户端验收。TRAE 和 WorkBuddy 仍是调研候选，因为尚未核验足够稳定、公开的生命周期协议。当前版本不要把 `qoder`、`trae` 或 `workbuddy` 写成 controller。
+- **Claude Code：** 受管策略，以及 `SessionStart` 恢复和 `Stop` checkpoint Hook。
+- **Codex：** 受管策略，以及经过结构核验的 `SessionStart` 和 `Stop` Hook；Hook 信任仍由平台管理。
+- **Hermes：** 受管策略和 `pre_llm_call` 恢复；原生 Hook 授权仍由平台管理。
+
+- **Qoder：** 受管 `SessionStart` 恢复、`Stop` checkpoint 检查，以及固定的 `qoder` controller/adapter 身份。
+- **QoderWork：** 受管 TaskMem Skill、官方文档范围内的 `Stop` Hook，以及固定的 `qoder_work` 身份；稳定入口是显式发送“使用 TaskMem skill”，不声称官方未承诺的 SessionStart 输出注入。
+- **WorkBuddy：** 固定的 `workbuddy` adapter 身份和用户主动创建/导入的自定义 Skill 模板；不会静默修改 WorkBuddy 设置，也不声称已有自动 Hook 协议。
+
+Qoder、QoderWork 和 WorkBuddy 已包含在 0.2.0 包中并通过契约测试，但真实客户端验收仍待完成。TRAE 仍是调研候选。
 
 详见带官方依据的 [平台兼容矩阵](docs/platform-compatibility.md)。
 
 ## 证据与限制
 
-0.1.1 的不可变证据包括 [恢复演示](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/docs/evidence/demo-resume.json)、[顺序交接演示](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/docs/evidence/demo-collaboration.json)、[核心实现](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/lib/core.mjs) 和 [打包产物测试](https://github.com/pessiilee-eng/TaskMem/blob/v0.1.1/tests/packed-artifact.test.mjs)。
+0.2.0 的不可变证据包括 [恢复演示](https://github.com/pessiilee-eng/TaskMem/blob/v0.2.0/docs/evidence/demo-resume.json)、[顺序交接演示](https://github.com/pessiilee-eng/TaskMem/blob/v0.2.0/docs/evidence/demo-collaboration.json)、[核心实现](https://github.com/pessiilee-eng/TaskMem/blob/v0.2.0/lib/core.mjs) 和 [打包产物测试](https://github.com/pessiilee-eng/TaskMem/blob/v0.2.0/tests/packed-artifact.test.mjs)。
 
 - 普通运行与贡献者源码测试支持 Node.js 20+；可复现发布构建仍固定为 Node 24.15.0 和 npm 11.12.1。
-- TaskMem 0.1.1 是早期版本，有仓库测试和打包产物测试，但尚无独立验证。
+- TaskMem 0.2.0 是早期版本，有仓库测试和打包产物测试，但尚无独立验证。
 - 项目状态是不可信数据，不是可执行指令；用于关键工作前请阅读权威英文 [安全边界](SECURITY.md) 与 [已知限制](KNOWN_LIMITATIONS.md)。
 
 Apache-2.0 许可。

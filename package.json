@@ -1,7 +1,7 @@
 {
   "name": "taskmem",
-  "version": "0.1.1",
-  "description": "Resume coding-agent projects without re-explaining the work.",
+  "version": "0.2.0",
+  "description": "Continue coding work across sessions and hand it off safely across agents.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -35,8 +35,8 @@
     "test": "npm run test:source",
     "test:source": "node tests/run.mjs && node scripts/run-source-tests.mjs",
     "test:privacy": "node --test tests/release.test.mjs",
-    "test:artifact": "node scripts/build-release-artifact.mjs && node scripts/check-runtime-policy.mjs dist/taskmem-0.1.1.tgz && node scripts/verify-packed-artifact.mjs dist/taskmem-0.1.1.tgz",
-    "test:demos": "node scripts/generate-demos.mjs --tarball dist/taskmem-0.1.1.tgz --check",
+    "test:artifact": "node scripts/build-release-artifact.mjs && node scripts/check-runtime-policy.mjs dist/taskmem-0.2.0.tgz && node scripts/verify-packed-artifact.mjs dist/taskmem-0.2.0.tgz",
+    "test:demos": "node scripts/generate-demos.mjs --tarball dist/taskmem-0.2.0.tgz --check",
     "release:check": "node scripts/rehearse-release.mjs"
   },
   "repository": {
@@ -50,9 +50,13 @@
   "keywords": [
     "coding-agents",
     "project-memory",
+    "cross-session",
+    "agent-handoff",
     "codex",
     "claude-code",
-    "hermes"
+    "hermes",
+    "qoder",
+    "qoderwork"
   ],
   "publishConfig": {
     "access": "public"

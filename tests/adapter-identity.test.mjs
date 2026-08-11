@@ -33,16 +33,19 @@ function json(result) {
 test('all adapters resume a project without transferring controller ownership', () => {
   const fx = project('codex');
   try {
-    for (const name of ['codex', 'claude-code', 'hermes']) {
+    for (const name of ['codex', 'claude-code', 'hermes', 'qoder', 'qoder-work', 'workbuddy']) {
       const result = json(run(name, ['resume', '--root', fx.root, '--json']));
       assert.equal(result.controller, 'codex');
-      assert.equal(result.adapter, name === 'claude-code' ? 'claude_code' : name);
+      assert.equal(result.adapter, name.replaceAll('-', '_'));
     }
     assert.equal(resumeProject(fx.root).controller, 'codex');
   } finally { fx.cleanup(); }
 });
 
-for (const [name, controller] of [['codex', 'codex'], ['claude-code', 'claude_code'], ['hermes', 'hermes']]) {
+for (const [name, controller] of [
+  ['codex', 'codex'], ['claude-code', 'claude_code'], ['hermes', 'hermes'],
+  ['qoder', 'qoder'], ['qoder-work', 'qoder_work'], ['workbuddy', 'workbuddy'],
+]) {
   test(`${name} adapter cannot be spoofed to write as another Agent`, () => {
     const fx = project(controller);
     try {
