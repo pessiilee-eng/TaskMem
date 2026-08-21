@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { javascriptSyntaxTimeoutMs } from '../scripts/check-runtime-policy.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const checker = join(root, 'scripts', 'check-runtime-policy.mjs');
@@ -77,7 +78,8 @@ test('runtime policy bounds token-gap scanning across large parenthesized whites
     'lib/value.mjs': `export const value = (\n${' '.repeat(20_000)}1\n);\n`,
   });
   try {
-    const result = run(fx.tarball, { timeout: 2_000 });
+    // The parent must leave enough overhead for the checker to return a structured result.
+    const result = run(fx.tarball, { timeout: javascriptSyntaxTimeoutMs + 3_000 });
     assert.notEqual(result.error?.code, 'ETIMEDOUT');
     assert.equal(result.status, 0, result.stderr || result.stdout);
     assert.equal(JSON.parse(result.stdout).ok, true);
