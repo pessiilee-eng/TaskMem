@@ -71,7 +71,7 @@ async function killPausedChild(child) {
   await once(child, 'exit');
 }
 
-test('setup is repeatable, doctor reports unverified Codex hook trust, and uninstall preserves unrelated and project state', () => {
+test('setup remains healthy after private runtime receipts, is repeatable, and uninstall preserves unrelated and project state', () => {
   const fx = fixture();
   try {
     let plan = buildSetupPlan(fx.args, fx.context);
@@ -82,6 +82,10 @@ test('setup is repeatable, doctor reports unverified Codex hook trust, and unins
     assert.match(plan.operations.find(operation => operation.id === 'codex').action, /^adopt-/);
     assert.match(plan.operations.find(operation => operation.id === 'codex:1').action, /^adopt-/);
     assert.equal(applySetupPlan(plan, { confirmedPlanSha256: plan.plan_sha256 }, installedContext).ok, true);
+
+    const gateDirectory = join(fx.home, '.taskmem', '.runtime', 'context-gates');
+    mkdirSync(gateDirectory, { recursive: true, mode: 0o700 });
+    writeFileSync(join(gateDirectory, 'receipt.json'), '{"kind":"taskmem.context-gate"}\n', { mode: 0o600 });
 
     const doctor = doctorTaskmem(fx.args, fx.context);
     assert.deepEqual(doctor, {
@@ -95,6 +99,7 @@ test('setup is repeatable, doctor reports unverified Codex hook trust, and unins
     });
 
     const uninstall = buildUninstallPlan(fx.args, fx.context);
+    writeFileSync(join(gateDirectory, 'after-plan-receipt.json'), '{"kind":"taskmem.context-gate"}\n', { mode: 0o600 });
     assert.equal(applyUninstallPlan(uninstall, { confirmedPlanSha256: uninstall.plan_sha256 }, fx.context).ok, true);
     assert.equal(existsSync(join(fx.home, '.taskmem')), false);
     assert.equal(readFileSync(fx.agents, 'utf8'), 'keep this unrelated rule\n');

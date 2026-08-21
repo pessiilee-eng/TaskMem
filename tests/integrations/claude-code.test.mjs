@@ -2,11 +2,46 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { claudeCodeIntegration } from '../../lib/integrations/claude-code.mjs';
-import { durableManagedPlan, sha256Text, verifyManagedRegion } from '../../lib/managed-files.mjs';
+import { durableManagedPlan, planJsonNestedArrayEntry, sha256Text, verifyManagedRegion } from '../../lib/managed-files.mjs';
 
 const runtime = {
   launcher: '/home/dev/.local/bin/taskmem', taskmemHome: '/home/dev/.taskmem', projectParent: '/home/dev/projects', claudeHome: '/home/dev/.claude',
 };
+
+function legacyTwoHookLifecycle() {
+  const specifications = [
+    ['SessionStart', 'claude-session-start.sh'],
+    ['Stop', 'claude-stop-check.sh'],
+  ];
+  let current = '{}';
+  const entries = specifications.map(([event, adapter]) => {
+    const entry = planJsonNestedArrayEntry(current, {
+      path: ['hooks', event], match: { matcher: '' }, nestedPath: ['hooks'],
+    }, { type: 'command', command: `bash "$HOME/.taskmem/adapters/${adapter}"`, timeout: 60 });
+    current = entry.after;
+    return entry;
+  });
+  const managedSha = sha256Text(entries.map(entry => entry.managed_sha256).join(':'));
+  const settingsPlan = {
+    action: 'update-managed-json-entries',
+    before_sha256: entries[0].before_sha256,
+    after_sha256: entries.at(-1).after_sha256,
+    uninstall_sha256: sha256Text('{}'),
+    managed_sha256: managedSha,
+    locator: { kind: 'json-composite', entries: entries.map(durableManagedPlan), managed_sha256: managedSha },
+  };
+  const currentSetup = claudeCodeIntegration.planSetup({ ...runtime, files: { 'CLAUDE.md': '', 'settings.json': '{}' } });
+  return {
+    files: { 'CLAUDE.md': currentSetup.targets[0].plan.after, 'settings.json': current },
+    installedPlan: {
+      provider: 'claude_code',
+      targets: [
+        { ...currentSetup.targets[0], plan: durableManagedPlan(currentSetup.targets[0].plan) },
+        { kind: 'json-nested-array-entries', target: '/home/dev/.claude/settings.json', owner: 'taskmem-claude-hooks', plan: settingsPlan },
+      ],
+    },
+  };
+}
 
 test('Claude Code plans a global policy and exact handlers inside matcher groups', () => {
   const settings = JSON.stringify({ hooks: {
@@ -22,11 +57,20 @@ test('Claude Code plans a global policy and exact handlers inside matcher groups
   assert.deepEqual(next.hooks.SessionStart[0].hooks[0], { type: 'command', command: 'echo unrelated group' });
   assert.deepEqual(next.hooks.SessionStart[1].hooks[0], { type: 'command', command: 'echo unrelated' });
   assert.deepEqual(next.hooks.SessionStart[1].hooks.at(-1), {
-    type: 'command', command: 'bash "$HOME/.taskmem/adapters/claude-session-start.sh"', timeout: 10,
+    type: 'command', command: 'bash "$HOME/.taskmem/adapters/claude-session-start.sh"', timeout: 60,
+  });
+  assert.deepEqual(next.hooks.UserPromptSubmit[0].hooks.at(-1), {
+    type: 'command', command: 'bash "$HOME/.taskmem/adapters/claude-user-prompt.sh"', timeout: 60,
+  });
+  assert.deepEqual(next.hooks.PreToolUse[0].hooks.at(-1), {
+    type: 'command', command: 'bash "$HOME/.taskmem/adapters/claude-pre-tool-use.sh"', timeout: 60,
+  });
+  assert.deepEqual(next.hooks.PostToolBatch[0].hooks.at(-1), {
+    type: 'command', command: 'bash "$HOME/.taskmem/adapters/claude-post-tool-batch.sh"', timeout: 60,
   });
   assert.deepEqual(next.hooks.Stop[0].hooks[0], { type: 'command', command: 'echo preserve' });
   assert.deepEqual(next.hooks.Stop[0].hooks.at(-1), {
-    type: 'command', command: 'bash "$HOME/.taskmem/adapters/claude-stop-check.sh"', timeout: 10,
+    type: 'command', command: 'bash "$HOME/.taskmem/adapters/claude-stop-check.sh"', timeout: 60,
   });
 });
 
@@ -50,6 +94,13 @@ test('Claude verify and uninstall restore the exact original settings and create
   assert.deepEqual(uninstall.targets.map(target => target.target), ['/home/dev/.claude/CLAUDE.md', '/home/dev/.claude/settings.json']);
   assert.equal(uninstall.targets[1].plan.after, beforeSettings);
   assert.deepEqual(JSON.parse(uninstall.targets[1].plan.after), { unrelated: true });
+});
+
+test('Claude accepts and uninstalls the released two-hook composite provenance during upgrade', () => {
+  const lifecycle = legacyTwoHookLifecycle();
+  assert.equal(claudeCodeIntegration.verify({ ...runtime, ...lifecycle }).status, 'healthy');
+  const uninstall = claudeCodeIntegration.planUninstall({ ...runtime, ...lifecycle });
+  assert.equal(uninstall.targets[1].plan.after, '{}');
 });
 
 test('Claude durable structural provenance restores unrelated bytes without snapshots', () => {
@@ -130,6 +181,7 @@ test('Claude mixed adopted and appended child lifecycle remains healthy and unin
   const settingsPlan = setup.targets[1].plan;
   assert.equal(settingsPlan.action, 'update-managed-json-entries');
   assert.deepEqual(settingsPlan.locator.entries.map(entry => entry.action), [
+    'adopt-managed-json-entry', 'adopt-managed-json-entry', 'adopt-managed-json-entry',
     'adopt-managed-json-entry', 'append-managed-json-entry',
   ]);
 
@@ -160,7 +212,7 @@ test('Claude appended child undo cannot target unrelated bytes and leave its man
 
   const lifecycle = { ...runtime, files, installedPlan };
   assert.equal(claudeCodeIntegration.verify(lifecycle).status, 'drifted');
-  assert.throws(() => claudeCodeIntegration.planUninstall(lifecycle), /provenance|managed|undo/i);
+  assert.throws(() => claudeCodeIntegration.planUninstall(lifecycle), /canonical|provenance|managed|undo/i);
 });
 
 test('Claude appended child undo cannot consume adjacent user hooks with its managed region', () => {
@@ -184,19 +236,58 @@ test('Claude appended child undo cannot consume adjacent user hooks with its man
 
   const lifecycle = { ...runtime, files, installedPlan };
   assert.equal(claudeCodeIntegration.verify(lifecycle).status, 'drifted');
-  assert.throws(() => claudeCodeIntegration.planUninstall(lifecycle), /provenance|replay|undo/i);
+  assert.throws(() => claudeCodeIntegration.planUninstall(lifecycle), /canonical|provenance|replay|undo/i);
 });
 
 test('Claude legacy handlers restore from allowlist IDs without handler snapshots', () => {
   const legacy = '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash \\"$HOME/.taskmem/adapters/claude-session-start.sh\\""}]}],"Stop":[{"hooks":[{"type":"command","command":"bash \\"$HOME/.taskmem/adapters/claude-stop-check.sh\\""}]}]}}';
   const setup = claudeCodeIntegration.planSetup({ ...runtime, files: { 'settings.json': legacy } });
   const installedPlan = { provider: setup.provider, targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
-  assert.deepEqual(installedPlan.targets[1].plan.locator.entries.map(entry => entry.locator.undo.legacy_id), [
-    'claude-session-start-no-timeout-v1', 'claude-stop-no-timeout-v1',
-  ]);
+  assert.deepEqual(installedPlan.targets[1].plan.locator.entries
+    .filter(entry => entry.action === 'replace-legacy-managed-json-entry')
+    .map(entry => entry.locator.undo.legacy_id), [
+      'claude-session-start-no-timeout-v1', 'claude-stop-no-timeout-v1',
+    ]);
   assert.equal(JSON.stringify(installedPlan).includes('claude-session-start.sh'), false);
   const files = { 'CLAUDE.md': setup.targets[0].plan.after, 'settings.json': setup.targets[1].plan.after };
   assert.equal(claudeCodeIntegration.planUninstall({ ...runtime, files, installedPlan }).targets[1].plan.after, legacy);
+});
+
+test('Claude upgrades exact prior 10-second handlers and preserves them for uninstall', () => {
+  const legacy = '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash \\"$HOME/.taskmem/adapters/claude-session-start.sh\\"","timeout":10}]}],"Stop":[{"hooks":[{"type":"command","command":"bash \\"$HOME/.taskmem/adapters/claude-stop-check.sh\\"","timeout":10}]}]}}';
+  const setup = claudeCodeIntegration.planSetup({ ...runtime, files: { 'settings.json': legacy } });
+  const installedPlan = { provider: setup.provider, targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  assert.deepEqual(installedPlan.targets[1].plan.locator.entries
+    .filter(entry => entry.action === 'replace-legacy-managed-json-entry')
+    .map(entry => entry.locator.undo.legacy_id), [
+      'claude-session-start-timeout-10-v1', 'claude-stop-timeout-10-v1',
+    ]);
+  const files = { 'CLAUDE.md': setup.targets[0].plan.after, 'settings.json': setup.targets[1].plan.after };
+  assert.equal(JSON.parse(files['settings.json']).hooks.SessionStart[0].hooks[0].timeout, 60);
+  assert.equal(claudeCodeIntegration.planUninstall({ ...runtime, files, installedPlan }).targets[1].plan.after, legacy);
+});
+
+test('Claude upgrades prior 10-second handlers from a non-default TaskMem home', () => {
+  const customRuntime = { ...runtime, taskmemHome: '/home/dev/taskmem old' };
+  const legacyObject = { hooks: {
+    SessionStart: [{ hooks: [{
+      type: 'command', command: "bash '/home/dev/taskmem old/adapters/claude-session-start.sh'", timeout: 10,
+    }] }],
+    Stop: [{ hooks: [{
+      type: 'command', command: "bash '/home/dev/taskmem old/adapters/claude-stop-check.sh'", timeout: 10,
+    }] }],
+  } };
+  const legacy = JSON.stringify(legacyObject);
+  const setup = claudeCodeIntegration.planSetup({ ...customRuntime, files: { 'settings.json': legacy } });
+  const installedPlan = { provider: setup.provider, targets: setup.targets.map(target => ({ ...target, plan: durableManagedPlan(target.plan) })) };
+  assert.deepEqual(installedPlan.targets[1].plan.locator.entries
+    .filter(entry => entry.action === 'replace-legacy-managed-json-entry')
+    .map(entry => entry.locator.undo.legacy_id), [
+      'claude-session-start-custom-timeout-10-v1', 'claude-stop-custom-timeout-10-v1',
+    ]);
+  const files = { 'CLAUDE.md': setup.targets[0].plan.after, 'settings.json': setup.targets[1].plan.after };
+  assert.equal(claudeCodeIntegration.verify({ ...customRuntime, files, installedPlan }).status, 'healthy');
+  assert.equal(claudeCodeIntegration.planUninstall({ ...customRuntime, files, installedPlan }).targets[1].plan.after, legacy);
 });
 
 test('Claude composes one verifiable settings transition and migrates omitted-matcher legacy handlers', () => {
@@ -208,14 +299,14 @@ test('Claude composes one verifiable settings transition and migrates omitted-ma
   const settingsTarget = setup.targets.find(target => target.target.endsWith('/settings.json'));
   assert.equal(setup.targets.filter(target => target.target.endsWith('/settings.json')).length, 1);
   assert.equal(settingsTarget.plan.locator.kind, 'json-composite');
-  assert.equal(settingsTarget.plan.locator.entries.length, 2);
+  assert.equal(settingsTarget.plan.locator.entries.length, 5);
   assert.equal(verifyManagedRegion(settingsTarget.plan.after, settingsTarget.plan, {
     exists: true, type: 'file', mode: 0o600, owner: 1000, sha256: sha256Text(settingsTarget.plan.after),
   }).verified, true);
   const next = JSON.parse(settingsTarget.plan.after);
   assert.equal(Object.hasOwn(next.hooks.SessionStart[0], 'matcher'), false);
-  assert.equal(next.hooks.SessionStart[0].hooks[0].timeout, 10);
-  assert.equal(next.hooks.Stop[0].hooks[0].timeout, 10);
+  assert.equal(next.hooks.SessionStart[0].hooks[0].timeout, 60);
+  assert.equal(next.hooks.Stop[0].hooks[0].timeout, 60);
   const repeated = claudeCodeIntegration.planSetup({ ...runtime, files: { 'settings.json': settingsTarget.plan.after } });
   assert.equal(repeated.targets[1].plan.action, 'adopt-managed-json-entries');
   assert.equal(repeated.targets[1].plan.after, settingsTarget.plan.after);

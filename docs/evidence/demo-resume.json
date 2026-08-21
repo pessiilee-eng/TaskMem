@@ -3,8 +3,8 @@
   "version": 1,
   "demo": "durable-resume",
   "artifact": {
-    "name": "taskmem-0.2.0.tgz",
-    "sha256": "2cedbff3b35c1566cbb7581d60a35c610aeb4fcc5230d17cbb2cadbe32449e74"
+    "name": "taskmem-0.3.0.tgz",
+    "sha256": "8afb7cdbaf57f46d5d827dcde63caf6f1821a5534521518d25b939ab61546944"
   },
   "title": "Simple to-do app resumed from a fresh Codex adapter process",
   "activation": {

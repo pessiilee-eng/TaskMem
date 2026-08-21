@@ -239,7 +239,7 @@ test('registry verifier passes isolated roots and never the checkout to acquisit
 });
 
 test('registry verifier rejects a wrong version or artifact checksum', async () => {
-  await assert.rejects(() => verify({ expectedVersion: '0.2.0' }), /tag|version/i);
+  await assert.rejects(() => verify({ expectedVersion: '0.3.0' }), /tag|version/i);
   await assert.rejects(() => verify({ expectedSha256: 'c'.repeat(64) }), /tag|artifact/i);
   await assert.rejects(() => verify({}, dependencies({
     acquire: async () => ({

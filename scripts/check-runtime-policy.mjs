@@ -9,7 +9,7 @@ const runtimeExtensions = /\.(?:[cm]?js|sh)$/;
 const networkModules = '(?:node:)?(?:http|https|http2|net|tls|dgram|dns)(?:\/promises)?';
 const forbiddenCommands = new Set(['curl', 'wget', 'nc', 'ssh', 'scp', 'socat']);
 const commandToken = /[^\s;&|()<>="'`]+/g;
-const javascriptTokenGap = String.raw`(?:(?:\s+)|(?:\/\*(?:[^*]|\*(?!\/))*\*\/)|(?:\/\/[^\r\n\u2028\u2029]*(?:\r\n|[\r\n\u2028\u2029]|$)))*`;
+const javascriptTokenGap = String.raw`(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\r\n\u2028\u2029]*(?=\r\n|[\r\n\u2028\u2029]|$))*`;
 const javascriptDirectMemberAccess = `${javascriptTokenGap}(?:\\?\\.|\\.)${javascriptTokenGap}`;
 const javascriptComputedMemberAccess = `${javascriptTokenGap}(?:\\?\\.${javascriptTokenGap}\\[|\\[)${javascriptTokenGap}`;
 const trailingJavascriptTokenGap = new RegExp(`${javascriptTokenGap}$`);
@@ -22,8 +22,8 @@ const fixedTemplateExpression = new RegExp(`^${javascriptTokenGap}(['"])([^'"\\\
 const ansiCNumericEscape = /\\{1,2}(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3})/;
 const javascriptSyntaxTimeoutMs = 2_000;
 const javascriptSyntaxMaxBuffer = 64 * 1024;
-const javascriptAnalysisMaxCharacters = 100_000;
-const javascriptTemplateWorkBudget = 200_000;
+const javascriptAnalysisMaxCharacters = 128 * 1024;
+const javascriptTemplateWorkBudget = 212_000;
 
 function fail(message) { throw new Error(message); }
 

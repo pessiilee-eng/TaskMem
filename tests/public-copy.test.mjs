@@ -30,7 +30,7 @@ const starCopy =
 const collaborationCopy =
   'Supported coding agents can advance the same project from one project-owned checkpoint history. Facts become available after checkpoint; one controller owns writes at a time.';
 const repository = 'https://github.com/pessiilee-eng/TaskMem';
-const rawRepository = 'https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.2.0';
+const rawRepository = 'https://raw.githubusercontent.com/pessiilee-eng/TaskMem/v0.3.0';
 const launchDocumentPaths = [
   'docs/launch/README.md',
   'docs/launch/quiet-window.md',
@@ -392,7 +392,7 @@ test('README trust links are immutable, canonical, and map to tracked evidence',
   ];
 
   for (const path of requiredEvidence) {
-    const url = `${repository}/blob/v0.2.0/${path}`;
+    const url = `${repository}/blob/v0.3.0/${path}`;
     assert.match(readme, new RegExp(url.replaceAll('.', '\\.')));
     execFileSync('git', ['ls-files', '--error-unmatch', path], {
       cwd: root,
@@ -404,7 +404,7 @@ test('README trust links are immutable, canonical, and map to tracked evidence',
   assert.ok(repositoryUrls.length >= requiredEvidence.length + 2);
   for (const url of repositoryUrls) {
     assert.ok(
-      url.startsWith(`${repository}/blob/v0.2.0/`) || url.startsWith(`${rawRepository}/`),
+      url.startsWith(`${repository}/blob/v0.3.0/`) || url.startsWith(`${rawRepository}/`),
       `mutable or non-canonical repository URL: ${url}`,
     );
     assert.doesNotMatch(url, /\/(?:main|master)\//);
@@ -1726,7 +1726,7 @@ test('launch asset verifier preserves dimensions, size, SVG, and README asset ch
     {
       name: 'mutable README asset URL',
       mutate(fixture) { writeFileSync(join(fixture, 'README.md'), '![Proof](https://raw.githubusercontent.com/pessiilee-eng/TaskMem/main/docs/assets/demo-resume.svg)\n'); },
-      error: /not the immutable TaskMem v0\.2\.0 raw URL/,
+      error: /not the immutable TaskMem v0\.3\.0 raw URL/,
     },
     {
       name: 'missing README asset',

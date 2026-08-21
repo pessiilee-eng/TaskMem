@@ -6,6 +6,10 @@ status: backlog
 owner: <controller>
 verification_status: pending
 verification_command: "<command>"
+dependencies_json: '[]'
+artifacts_json: '[]'
+decisions_json: '[]'
+required_context_json: '[]'
 ---
 
 ## Goal

@@ -158,12 +158,12 @@ function createTarball(entries) {
 function writeSnapshotTarball(checkout, entries, files) {
   const bytes = createTarball(entries);
   mkdirSync(join(checkout, 'dist'), { recursive: true });
-  writeFileSync(join(checkout, 'dist', 'taskmem-0.2.0.tgz'), bytes);
+  writeFileSync(join(checkout, 'dist', 'taskmem-0.3.0.tgz'), bytes);
   return {
     kind: 'taskmem.release-artifact',
     package: 'taskmem',
-    version: '0.2.0',
-    tarball: 'dist/taskmem-0.2.0.tgz',
+    version: '0.3.0',
+    tarball: 'dist/taskmem-0.3.0.tgz',
     sha256: createHash('sha256').update(bytes).digest('hex'),
     files,
     runtime_dependencies: 0,
@@ -210,7 +210,7 @@ function ciEvidence(boundCommit = commit, sha = artifactSha) {
     artifactManifest: {
       kind: 'taskmem.release-artifact',
       package: 'taskmem',
-      version: '0.2.0',
+      version: '0.3.0',
       sha256: sha,
     },
     cells: [
@@ -231,7 +231,7 @@ function tagEvidence(overrides = {}) {
     version: 1,
     repository,
     repository_visibility: 'private',
-    tag: 'v0.2.0',
+    tag: 'v0.3.0',
     commit,
     artifact_sha256: artifactSha,
     linked_paths: 'passed',
@@ -245,10 +245,10 @@ function registryEvidence(overrides = {}) {
     kind: 'taskmem.registry-evidence',
     version: 1,
     package: 'taskmem',
-    release: '0.2.0',
+    release: '0.3.0',
     repository,
     prepublish_repository_visibility: 'private',
-    tag: 'v0.2.0',
+    tag: 'v0.3.0',
     commit,
     artifact_sha256: artifactSha,
     fresh_home: true,
@@ -268,7 +268,7 @@ function inputs(overrides = {}) {
     artifactManifest: {
       kind: 'taskmem.release-artifact',
       package: 'taskmem',
-      version: '0.2.0',
+      version: '0.3.0',
       sha256: artifactSha,
     },
     commit,
@@ -351,7 +351,7 @@ test('clean gate rejects a non-ignored untracked packable source', () => {
     const result = runFixtureRehearsal(fixture);
     if (result.status === 0) {
       const manifest = JSON.parse(readFileSync(
-        join(fixture.checkout, 'dist', 'taskmem-0.2.0.manifest.json'),
+        join(fixture.checkout, 'dist', 'taskmem-0.3.0.manifest.json'),
         'utf8',
       ));
       assert.equal(
@@ -384,7 +384,7 @@ test('release rehearsal rejects a tarball built from a transient tracked mutatio
     );
     const packed = runChecked('tar', [
       '-xOf',
-      join(fixture.checkout, 'dist', 'taskmem-0.2.0.tgz'),
+      join(fixture.checkout, 'dist', 'taskmem-0.3.0.tgz'),
       `package/${trackedPath}`,
     ]);
     assert.match(packed.stdout, new RegExp(marker));
@@ -412,7 +412,7 @@ test('release rehearsal rejects a tracked allowlisted file omitted only during p
     );
     const listing = runChecked('tar', [
       '-tzf',
-      join(fixture.checkout, 'dist', 'taskmem-0.2.0.tgz'),
+      join(fixture.checkout, 'dist', 'taskmem-0.3.0.tgz'),
     ]).stdout.split('\n');
     assert.equal(listing.includes(`package/${trackedPath}`), false);
     assert.notEqual(result.status, 0, result.stdout);
@@ -436,7 +436,7 @@ test('release rehearsal rejects transient executable-bit drift restored after pa
       '',
     );
     const manifest = JSON.parse(readFileSync(
-      join(fixture.checkout, 'dist', 'taskmem-0.2.0.manifest.json'),
+      join(fixture.checkout, 'dist', 'taskmem-0.3.0.manifest.json'),
       'utf8',
     ));
     assert.equal(
@@ -631,7 +631,7 @@ test('clean rehearsal records byte, asset, and independently executed lifecycle 
       gates.get('artifact_checksum').command,
       /pre-verdict repeat: .*verify-checksum\.mjs.*git ls-tree\/cat-file/i,
     );
-    assert.equal(gates.get('artifact_checksum').evidence_path, 'dist/taskmem-0.2.0.sha256');
+    assert.equal(gates.get('artifact_checksum').evidence_path, 'dist/taskmem-0.3.0.sha256');
     assert.match(
       gates.get('clean_commit').command,
       /initial:.*final:.*git status --short --untracked-files=all/i,
@@ -666,7 +666,7 @@ test('clean rehearsal records byte, asset, and independently executed lifecycle 
       assert.match(entry.evidence_path, /^tests\/.+\.test\.mjs$/);
     }
 
-    const output = join(fixture.checkout, 'dist', 'taskmem-0.2.0.readiness.json');
+    const output = join(fixture.checkout, 'dist', 'taskmem-0.3.0.readiness.json');
     assert.equal(lstatSync(output).isFile(), true);
     assert.equal(lstatSync(output).isSymbolicLink(), false);
     assert.deepEqual(JSON.parse(readFileSync(output, 'utf8')), verdict);
@@ -748,7 +748,7 @@ test('readiness emits the stable v1 shape and keeps absent remote proof pending'
     kind: 'taskmem.release-readiness',
     version: 1,
     package: 'taskmem',
-    release: '0.2.0',
+    release: '0.3.0',
     artifact_sha256: artifactSha,
     commit,
     local_gates_passed: true,

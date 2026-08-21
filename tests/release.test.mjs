@@ -41,7 +41,7 @@ function json(result) {
 
 test('package metadata is public, Apache-2.0, explicit, and inert on npm install', () => {
   assert.equal(packageJson.name, 'taskmem');
-  assert.equal(packageJson.version, '0.2.0');
+  assert.equal(packageJson.version, '0.3.0');
   assert.equal(packageJson.description, 'Continue coding work across sessions and hand it off safely across agents.');
   assert.equal(packageJson.license, 'Apache-2.0');
   assert.deepEqual(packageJson.engines, { node: '>=20' });
@@ -72,7 +72,7 @@ test('package metadata is public, Apache-2.0, explicit, and inert on npm install
     assert.equal(existsSync(join(candidate, 'adapters', `${name}.mjs`)), true);
   }
   assert.equal(packageLock.name, 'taskmem');
-  assert.equal(packageLock.version, '0.2.0');
+  assert.equal(packageLock.version, '0.3.0');
   assert.deepEqual(Object.keys(packageLock.packages), ['']);
 });
 
@@ -470,11 +470,11 @@ test('package exposes stable artifact and demo verification scripts without rais
   );
   assert.equal(
     packageJson.scripts['test:artifact'],
-    'node scripts/build-release-artifact.mjs && node scripts/check-runtime-policy.mjs dist/taskmem-0.2.0.tgz && node scripts/verify-packed-artifact.mjs dist/taskmem-0.2.0.tgz',
+    'node scripts/build-release-artifact.mjs && node scripts/check-runtime-policy.mjs dist/taskmem-0.3.0.tgz && node scripts/verify-packed-artifact.mjs dist/taskmem-0.3.0.tgz',
   );
   assert.equal(
     packageJson.scripts['test:demos'],
-    'node scripts/generate-demos.mjs --tarball dist/taskmem-0.2.0.tgz --check',
+    'node scripts/generate-demos.mjs --tarball dist/taskmem-0.3.0.tgz --check',
   );
 });
 

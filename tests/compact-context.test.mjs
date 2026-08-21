@@ -138,11 +138,17 @@ test('resume and automatic recovery expose bounded compact facts without a norma
   assert.match(resumed.read_policy.defer_full_state_until, /audit|diagnosis/i);
   assert.doesNotMatch(resumed.read_policy.defer_full_state_until, /facts_missing/i);
   assert.equal(resumed.active_task_facts.task_goal, 'Expose bounded active task facts');
+  assert.equal(resumed.active_task_consistent, true);
+  assert.deepEqual(resumed.active_task_conflicts, []);
+  assert.equal(resumed.project_map_repair_required, false);
 
   const envelope = json(run(bin('resume'), ['--root', root, '--envelope', '--json']));
   assert.equal(envelope.kind, 'taskmem.recovery');
   assert.equal(envelope.version, 2);
   assert.equal(envelope.facts.active_task_facts.task_goal, 'Expose bounded active task facts');
+  assert.equal(envelope.facts.active_task_consistent, true);
+  assert.deepEqual(envelope.facts.active_task_conflicts, []);
+  assert.equal(envelope.facts.project_map_repair_required, false);
   assert.equal(envelope.facts.resume_mode, 'compact');
   assert.deepEqual(envelope.facts.read_policy, resumed.read_policy);
 
@@ -234,6 +240,24 @@ test('v3 STATE keeps five recent checkpoints and committed history in contained 
   const fields = stateFields(tm);
   assert.equal(fields.checkpoint_archive, 'archive/checkpoints');
   assert.match(fields.last_checkpoint_ref, /^archive\/checkpoints\/checkpoint-.*\.json$/);
+});
+
+test('v3 accepts exact legacy 16-hex checkpoint names and writes new records with full digests', () => {
+  const { root, tm, created } = fixture('legacy-short-checkpoint-name');
+  const fullReference = stateFields(tm).last_checkpoint_ref;
+  const fullRecord = JSON.parse(readFileSync(join(tm, fullReference), 'utf8'));
+  const timestamp = fullRecord.updated_at.replace(/[^0-9A-Za-z]+/g, '-').replace(/^-|-$/g, '');
+  const legacyReference = `archive/checkpoints/checkpoint-${timestamp}-${sha256(JSON.stringify(fullRecord)).slice(0, 16)}.json`;
+  assert.notEqual(legacyReference, fullReference);
+  renameSync(join(tm, fullReference), join(tm, legacyReference));
+  replaceLastCheckpointReference(tm, legacyReference);
+
+  const resumed = json(run(bin('resume'), ['--root', root, '--json']));
+  assert.equal(resumed.updated_at, created.updated_at);
+  const updated = json(checkpoint(root, resumed.updated_at, 'continue from legacy short archive name'));
+  assert.match(updated.checkpoint_archive_file, /-[a-f0-9]{64}\.json$/u);
+  const record = JSON.parse(readFileSync(join(tm, updated.checkpoint_archive_file), 'utf8'));
+  assert.equal(record.previous_checkpoint_ref, legacyReference);
 });
 
 test('the first checkpoint lazily archives an existing embedded v3 ledger', () => {

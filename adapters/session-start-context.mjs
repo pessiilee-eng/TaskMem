@@ -1,6 +1,8 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { recoveryEnvelope, resumeProject } from '../lib/core.mjs';
+import { compileProjectContext, recoveryEnvelope, resumeProject } from '../lib/core.mjs';
+
+const SESSION_START_CONTEXT_LIMIT = 64 * 1024;
 
 export function readHookPayload() {
   const input = readFileSync(0, 'utf8').trim();
@@ -33,10 +35,25 @@ export function sessionStartContext(payload, {
   environmentKey,
   adapter,
   controller = null,
+  includeControllerContext = false,
 }) {
   const root = findTaskmemProject(startingDirectory(payload, environmentKey));
   if (!root) return null;
   const summary = resumeProject(root, adapter);
   if (controller !== null && summary.controller !== controller) return null;
-  return recoveryEnvelope(summary);
+  const envelope = recoveryEnvelope(summary);
+  if (includeControllerContext && summary.active_task && summary.active_task_consistent && !summary.project_map_repair_required) {
+    try {
+      envelope.controller_context = compileProjectContext({
+        root,
+        task: summary.active_task,
+        audience: 'controller',
+        agent: summary.controller,
+      });
+      if (Buffer.byteLength(JSON.stringify(envelope)) > SESSION_START_CONTEXT_LIMIT) delete envelope.controller_context;
+    } catch {
+      // Compact recovery remains available when optional controller context cannot be compiled safely.
+    }
+  }
+  return envelope;
 }

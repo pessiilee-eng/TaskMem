@@ -3,8 +3,8 @@
   "version": 1,
   "demo": "sequential-collaboration",
   "artifact": {
-    "name": "taskmem-0.2.0.tgz",
-    "sha256": "2cedbff3b35c1566cbb7581d60a35c610aeb4fcc5230d17cbb2cadbe32449e74"
+    "name": "taskmem-0.3.0.tgz",
+    "sha256": "8afb7cdbaf57f46d5d827dcde63caf6f1821a5534521518d25b939ab61546944"
   },
   "title": "Sequential collaboration through explicit controller transfer",
   "commands": [
@@ -410,17 +410,22 @@
           {
             "path": ".",
             "type": "directory",
-            "sha256": "bdf94528ce0e6eeaa57a656094aee9b9ccf852804b61cc0436184ffede15d042"
+            "sha256": "967c28caba05611254b6550667c7bdea8cd0bd2e880246df2d3dc6003ac8098e"
+          },
+          {
+            "path": "PROJECT_MAP.json",
+            "type": "file",
+            "sha256": "90b3158e1be5fc89f606662943407017d9e030c3b7d584ce4881211bbae202d8"
           },
           {
             "path": "PROTOCOL.md",
             "type": "file",
-            "sha256": "fd4bd37b863f0ef15d8e9859bce925500f66162bf88445196dba2c96263328b8"
+            "sha256": "5d375eeb774b7d76b776ba6ec4ee410fc99e1149c0e040139f73112c9d7da548"
           },
           {
             "path": "READY",
             "type": "file",
-            "sha256": "a95279f7f501b28354e4bf08804c8ccce78da0dfd357b1fbd54e1049d0404c5d"
+            "sha256": "34ba216196a847113cdd134a452a57f4cc8189bf6e852b6cee7d79bf8044930f"
           },
           {
             "path": "ROADMAP.md",
@@ -430,7 +435,7 @@
           {
             "path": "STATE.md",
             "type": "file",
-            "sha256": "da769ca4c737c7d94ea706a4aec86b1bfdb9958855f99d4b846cf953427cd702"
+            "sha256": "8c1b0b8afd4db88b170e3d358e6b611949fee2b64336e0603c0c9482c3c275f9"
           },
           {
             "path": "archive",
@@ -465,12 +470,12 @@
           {
             "path": "modules",
             "type": "directory",
-            "sha256": "6b539cf1a2f408586687f1f12e1a9286f756af8f9d7284d680062e89b39d8bab"
+            "sha256": "1c9e0ad987a6e8e4167f2307f7d5b0d8d9d812f85f71bda8e31998a1a89e6621"
           },
           {
             "path": "modules/M-demo-collaboration",
             "type": "directory",
-            "sha256": "c44ee610bfc1490408d33fcaca435490bbb7ee4f7a4b9f2aa3bc60d2eb29c8b1"
+            "sha256": "d692f2da2934421a9008afcc98afef4a8793c5c6962e0af4f6f56f492721f8a2"
           },
           {
             "path": "modules/M-demo-collaboration/_module.md",
@@ -480,29 +485,34 @@
           {
             "path": "modules/M-demo-collaboration/tasks",
             "type": "directory",
-            "sha256": "eed2bd01fc28b549296c15ab14fcde2a71086099c4d6b2a19a5c3577417f3115"
+            "sha256": "ea2785c47f0f4884272ad187b49c4df2bafc91250bab337b4a18b1b66b8ece21"
           },
           {
             "path": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
             "type": "file",
-            "sha256": "9935eb1098beba109b34a5e6f92140b0e5ad732caa5f1ad814ed5661d0adfa5a"
+            "sha256": "ab4cf0efe3553d75bbafe0df495c855ce5e6dce7c0a1905b91885b5a733e8082"
           }
         ],
         "after": [
           {
             "path": ".",
             "type": "directory",
-            "sha256": "bdf94528ce0e6eeaa57a656094aee9b9ccf852804b61cc0436184ffede15d042"
+            "sha256": "967c28caba05611254b6550667c7bdea8cd0bd2e880246df2d3dc6003ac8098e"
+          },
+          {
+            "path": "PROJECT_MAP.json",
+            "type": "file",
+            "sha256": "90b3158e1be5fc89f606662943407017d9e030c3b7d584ce4881211bbae202d8"
           },
           {
             "path": "PROTOCOL.md",
             "type": "file",
-            "sha256": "fd4bd37b863f0ef15d8e9859bce925500f66162bf88445196dba2c96263328b8"
+            "sha256": "5d375eeb774b7d76b776ba6ec4ee410fc99e1149c0e040139f73112c9d7da548"
           },
           {
             "path": "READY",
             "type": "file",
-            "sha256": "a95279f7f501b28354e4bf08804c8ccce78da0dfd357b1fbd54e1049d0404c5d"
+            "sha256": "34ba216196a847113cdd134a452a57f4cc8189bf6e852b6cee7d79bf8044930f"
           },
           {
             "path": "ROADMAP.md",
@@ -512,7 +522,7 @@
           {
             "path": "STATE.md",
             "type": "file",
-            "sha256": "da769ca4c737c7d94ea706a4aec86b1bfdb9958855f99d4b846cf953427cd702"
+            "sha256": "8c1b0b8afd4db88b170e3d358e6b611949fee2b64336e0603c0c9482c3c275f9"
           },
           {
             "path": "archive",
@@ -547,12 +557,12 @@
           {
             "path": "modules",
             "type": "directory",
-            "sha256": "6b539cf1a2f408586687f1f12e1a9286f756af8f9d7284d680062e89b39d8bab"
+            "sha256": "1c9e0ad987a6e8e4167f2307f7d5b0d8d9d812f85f71bda8e31998a1a89e6621"
           },
           {
             "path": "modules/M-demo-collaboration",
             "type": "directory",
-            "sha256": "c44ee610bfc1490408d33fcaca435490bbb7ee4f7a4b9f2aa3bc60d2eb29c8b1"
+            "sha256": "d692f2da2934421a9008afcc98afef4a8793c5c6962e0af4f6f56f492721f8a2"
           },
           {
             "path": "modules/M-demo-collaboration/_module.md",
@@ -562,12 +572,12 @@
           {
             "path": "modules/M-demo-collaboration/tasks",
             "type": "directory",
-            "sha256": "eed2bd01fc28b549296c15ab14fcde2a71086099c4d6b2a19a5c3577417f3115"
+            "sha256": "ea2785c47f0f4884272ad187b49c4df2bafc91250bab337b4a18b1b66b8ece21"
           },
           {
             "path": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
             "type": "file",
-            "sha256": "9935eb1098beba109b34a5e6f92140b0e5ad732caa5f1ad814ed5661d0adfa5a"
+            "sha256": "ab4cf0efe3553d75bbafe0df495c855ce5e6dce7c0a1905b91885b5a733e8082"
           }
         ],
         "unchanged": true
@@ -586,17 +596,22 @@
           {
             "path": ".",
             "type": "directory",
-            "sha256": "ffbbc8934e4615fa6fccdd2efb2331c35ccdfeefae05c575d0246cb978bc3efc"
+            "sha256": "7e3a32179a50169e83aeb86a287ef30b037a035f2d64ac9c1f13a794af225cd3"
+          },
+          {
+            "path": "PROJECT_MAP.json",
+            "type": "file",
+            "sha256": "a61957789283b25cd1e9b3d261d639a226718f5d7e6d11110e474da9eae7a9cd"
           },
           {
             "path": "PROTOCOL.md",
             "type": "file",
-            "sha256": "fd4bd37b863f0ef15d8e9859bce925500f66162bf88445196dba2c96263328b8"
+            "sha256": "5d375eeb774b7d76b776ba6ec4ee410fc99e1149c0e040139f73112c9d7da548"
           },
           {
             "path": "READY",
             "type": "file",
-            "sha256": "a95279f7f501b28354e4bf08804c8ccce78da0dfd357b1fbd54e1049d0404c5d"
+            "sha256": "34ba216196a847113cdd134a452a57f4cc8189bf6e852b6cee7d79bf8044930f"
           },
           {
             "path": "ROADMAP.md",
@@ -606,7 +621,7 @@
           {
             "path": "STATE.md",
             "type": "file",
-            "sha256": "2b24ca2e223cd91b641479fed153cff76765dbf29929840e7c548a51e618bb37"
+            "sha256": "d835a40a87e8f2ce6fad72ab235e3969b9fed2835df2cc6fbeaa3333d6ef8e2f"
           },
           {
             "path": "archive",
@@ -656,12 +671,12 @@
           {
             "path": "modules",
             "type": "directory",
-            "sha256": "6b539cf1a2f408586687f1f12e1a9286f756af8f9d7284d680062e89b39d8bab"
+            "sha256": "ae09e826c70e76d6add55996acc1595899e742ebc7a5d352a624e354356913aa"
           },
           {
             "path": "modules/M-demo-collaboration",
             "type": "directory",
-            "sha256": "c44ee610bfc1490408d33fcaca435490bbb7ee4f7a4b9f2aa3bc60d2eb29c8b1"
+            "sha256": "ee35c187828bc374bdc60b1a54395a83c96a9881b578b0c840e05bc41ed5aba7"
           },
           {
             "path": "modules/M-demo-collaboration/_module.md",
@@ -671,29 +686,34 @@
           {
             "path": "modules/M-demo-collaboration/tasks",
             "type": "directory",
-            "sha256": "eed2bd01fc28b549296c15ab14fcde2a71086099c4d6b2a19a5c3577417f3115"
+            "sha256": "7411a87bffc3cb6ffe575c4661b33eac5d58f820003d49bce5ce049a1a36d51d"
           },
           {
             "path": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
             "type": "file",
-            "sha256": "9935eb1098beba109b34a5e6f92140b0e5ad732caa5f1ad814ed5661d0adfa5a"
+            "sha256": "b0e875e234e8fe7c5fbb207ef6816dd83fb4f9244cafee3de6e5e36db5390aba"
           }
         ],
         "after": [
           {
             "path": ".",
             "type": "directory",
-            "sha256": "ffbbc8934e4615fa6fccdd2efb2331c35ccdfeefae05c575d0246cb978bc3efc"
+            "sha256": "7e3a32179a50169e83aeb86a287ef30b037a035f2d64ac9c1f13a794af225cd3"
+          },
+          {
+            "path": "PROJECT_MAP.json",
+            "type": "file",
+            "sha256": "a61957789283b25cd1e9b3d261d639a226718f5d7e6d11110e474da9eae7a9cd"
           },
           {
             "path": "PROTOCOL.md",
             "type": "file",
-            "sha256": "fd4bd37b863f0ef15d8e9859bce925500f66162bf88445196dba2c96263328b8"
+            "sha256": "5d375eeb774b7d76b776ba6ec4ee410fc99e1149c0e040139f73112c9d7da548"
           },
           {
             "path": "READY",
             "type": "file",
-            "sha256": "a95279f7f501b28354e4bf08804c8ccce78da0dfd357b1fbd54e1049d0404c5d"
+            "sha256": "34ba216196a847113cdd134a452a57f4cc8189bf6e852b6cee7d79bf8044930f"
           },
           {
             "path": "ROADMAP.md",
@@ -703,7 +723,7 @@
           {
             "path": "STATE.md",
             "type": "file",
-            "sha256": "2b24ca2e223cd91b641479fed153cff76765dbf29929840e7c548a51e618bb37"
+            "sha256": "d835a40a87e8f2ce6fad72ab235e3969b9fed2835df2cc6fbeaa3333d6ef8e2f"
           },
           {
             "path": "archive",
@@ -753,12 +773,12 @@
           {
             "path": "modules",
             "type": "directory",
-            "sha256": "6b539cf1a2f408586687f1f12e1a9286f756af8f9d7284d680062e89b39d8bab"
+            "sha256": "ae09e826c70e76d6add55996acc1595899e742ebc7a5d352a624e354356913aa"
           },
           {
             "path": "modules/M-demo-collaboration",
             "type": "directory",
-            "sha256": "c44ee610bfc1490408d33fcaca435490bbb7ee4f7a4b9f2aa3bc60d2eb29c8b1"
+            "sha256": "ee35c187828bc374bdc60b1a54395a83c96a9881b578b0c840e05bc41ed5aba7"
           },
           {
             "path": "modules/M-demo-collaboration/_module.md",
@@ -768,12 +788,12 @@
           {
             "path": "modules/M-demo-collaboration/tasks",
             "type": "directory",
-            "sha256": "eed2bd01fc28b549296c15ab14fcde2a71086099c4d6b2a19a5c3577417f3115"
+            "sha256": "7411a87bffc3cb6ffe575c4661b33eac5d58f820003d49bce5ce049a1a36d51d"
           },
           {
             "path": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
             "type": "file",
-            "sha256": "9935eb1098beba109b34a5e6f92140b0e5ad732caa5f1ad814ed5661d0adfa5a"
+            "sha256": "b0e875e234e8fe7c5fbb207ef6816dd83fb4f9244cafee3de6e5e36db5390aba"
           }
         ],
         "unchanged": true
@@ -797,17 +817,22 @@
         {
           "path": ".",
           "type": "directory",
-          "sha256": "bdf94528ce0e6eeaa57a656094aee9b9ccf852804b61cc0436184ffede15d042"
+          "sha256": "967c28caba05611254b6550667c7bdea8cd0bd2e880246df2d3dc6003ac8098e"
+        },
+        {
+          "path": "PROJECT_MAP.json",
+          "type": "file",
+          "sha256": "90b3158e1be5fc89f606662943407017d9e030c3b7d584ce4881211bbae202d8"
         },
         {
           "path": "PROTOCOL.md",
           "type": "file",
-          "sha256": "fd4bd37b863f0ef15d8e9859bce925500f66162bf88445196dba2c96263328b8"
+          "sha256": "5d375eeb774b7d76b776ba6ec4ee410fc99e1149c0e040139f73112c9d7da548"
         },
         {
           "path": "READY",
           "type": "file",
-          "sha256": "a95279f7f501b28354e4bf08804c8ccce78da0dfd357b1fbd54e1049d0404c5d"
+          "sha256": "34ba216196a847113cdd134a452a57f4cc8189bf6e852b6cee7d79bf8044930f"
         },
         {
           "path": "ROADMAP.md",
@@ -817,7 +842,7 @@
         {
           "path": "STATE.md",
           "type": "file",
-          "sha256": "da769ca4c737c7d94ea706a4aec86b1bfdb9958855f99d4b846cf953427cd702"
+          "sha256": "8c1b0b8afd4db88b170e3d358e6b611949fee2b64336e0603c0c9482c3c275f9"
         },
         {
           "path": "archive",
@@ -852,12 +877,12 @@
         {
           "path": "modules",
           "type": "directory",
-          "sha256": "6b539cf1a2f408586687f1f12e1a9286f756af8f9d7284d680062e89b39d8bab"
+          "sha256": "1c9e0ad987a6e8e4167f2307f7d5b0d8d9d812f85f71bda8e31998a1a89e6621"
         },
         {
           "path": "modules/M-demo-collaboration",
           "type": "directory",
-          "sha256": "c44ee610bfc1490408d33fcaca435490bbb7ee4f7a4b9f2aa3bc60d2eb29c8b1"
+          "sha256": "d692f2da2934421a9008afcc98afef4a8793c5c6962e0af4f6f56f492721f8a2"
         },
         {
           "path": "modules/M-demo-collaboration/_module.md",
@@ -867,29 +892,34 @@
         {
           "path": "modules/M-demo-collaboration/tasks",
           "type": "directory",
-          "sha256": "eed2bd01fc28b549296c15ab14fcde2a71086099c4d6b2a19a5c3577417f3115"
+          "sha256": "ea2785c47f0f4884272ad187b49c4df2bafc91250bab337b4a18b1b66b8ece21"
         },
         {
           "path": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
           "type": "file",
-          "sha256": "9935eb1098beba109b34a5e6f92140b0e5ad732caa5f1ad814ed5661d0adfa5a"
+          "sha256": "ab4cf0efe3553d75bbafe0df495c855ce5e6dce7c0a1905b91885b5a733e8082"
         }
       ],
       "after": [
         {
           "path": ".",
           "type": "directory",
-          "sha256": "4191dc30fb4b8e48f0f90846ee9ad3c789f72359c8b126723e6dd148990cf0cd"
+          "sha256": "3479a58e542dd3bf109bae6ef42e868238a0968d787b95af74bb4125f8cc669f"
+        },
+        {
+          "path": "PROJECT_MAP.json",
+          "type": "file",
+          "sha256": "90b3158e1be5fc89f606662943407017d9e030c3b7d584ce4881211bbae202d8"
         },
         {
           "path": "PROTOCOL.md",
           "type": "file",
-          "sha256": "fd4bd37b863f0ef15d8e9859bce925500f66162bf88445196dba2c96263328b8"
+          "sha256": "5d375eeb774b7d76b776ba6ec4ee410fc99e1149c0e040139f73112c9d7da548"
         },
         {
           "path": "READY",
           "type": "file",
-          "sha256": "a95279f7f501b28354e4bf08804c8ccce78da0dfd357b1fbd54e1049d0404c5d"
+          "sha256": "34ba216196a847113cdd134a452a57f4cc8189bf6e852b6cee7d79bf8044930f"
         },
         {
           "path": "ROADMAP.md",
@@ -899,7 +929,7 @@
         {
           "path": "STATE.md",
           "type": "file",
-          "sha256": "da769ca4c737c7d94ea706a4aec86b1bfdb9958855f99d4b846cf953427cd702"
+          "sha256": "8c1b0b8afd4db88b170e3d358e6b611949fee2b64336e0603c0c9482c3c275f9"
         },
         {
           "path": "archive",
@@ -939,12 +969,12 @@
         {
           "path": "modules",
           "type": "directory",
-          "sha256": "6b539cf1a2f408586687f1f12e1a9286f756af8f9d7284d680062e89b39d8bab"
+          "sha256": "1c9e0ad987a6e8e4167f2307f7d5b0d8d9d812f85f71bda8e31998a1a89e6621"
         },
         {
           "path": "modules/M-demo-collaboration",
           "type": "directory",
-          "sha256": "c44ee610bfc1490408d33fcaca435490bbb7ee4f7a4b9f2aa3bc60d2eb29c8b1"
+          "sha256": "d692f2da2934421a9008afcc98afef4a8793c5c6962e0af4f6f56f492721f8a2"
         },
         {
           "path": "modules/M-demo-collaboration/_module.md",
@@ -954,12 +984,12 @@
         {
           "path": "modules/M-demo-collaboration/tasks",
           "type": "directory",
-          "sha256": "eed2bd01fc28b549296c15ab14fcde2a71086099c4d6b2a19a5c3577417f3115"
+          "sha256": "ea2785c47f0f4884272ad187b49c4df2bafc91250bab337b4a18b1b66b8ece21"
         },
         {
           "path": "modules/M-demo-collaboration/tasks/T-collaboration-proof.md",
           "type": "file",
-          "sha256": "9935eb1098beba109b34a5e6f92140b0e5ad732caa5f1ad814ed5661d0adfa5a"
+          "sha256": "ab4cf0efe3553d75bbafe0df495c855ce5e6dce7c0a1905b91885b5a733e8082"
         }
       ]
     }

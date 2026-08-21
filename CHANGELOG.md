@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 — 2026-08-21
+
+- Add a deterministic project map that indexes task dependencies, artifacts, decisions, and current task facts without injecting the full project history.
+- Make checkpoint and handoff publication transactional across the active task card, project map, `STATE.md`, `READY`, archive records, and newly created module/task cards, with bounded crash recovery.
+- Add bounded controller and worker context compilation plus provider hooks that fail closed around TaskMem reads and writes while preserving controller repair paths.
+- Preserve authoritative task frontmatter when a hand-edited task body is ambiguous, and make repeated body synchronization safe for heading-shaped values, CRLF files, and JavaScript replacement-token text.
+- Expand privacy, setup, lifecycle, runtime-policy, packed-artifact, demo, and cross-provider regression coverage; complete independent Claude Opus and K3 reviews with no remaining P0–P3 findings.
+
 ## 0.2.0 — 2026-08-11
 
 - Make cross-session continuity and cross-Agent, cross-session handoff the two primary product outcomes in separate English and Simplified Chinese entry pages.
