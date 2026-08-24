@@ -47,7 +47,14 @@ test('package metadata is public, Apache-2.0, explicit, and inert on npm install
   assert.deepEqual(packageJson.engines, { node: '>=20' });
   assert.equal(packageJson.packageManager, 'npm@11.12.1');
   assert.notEqual(packageJson.private, true);
-  assert.equal(packageJson.bin.taskmem, './bin/taskmem.mjs');
+  assert.deepEqual(packageJson.bin, {
+    taskmem: 'bin/taskmem.mjs',
+    'taskmem-init': 'bin/taskmem-init.mjs',
+    'taskmem-validate': 'bin/taskmem-validate.mjs',
+    'taskmem-resume': 'bin/taskmem-resume.mjs',
+    'taskmem-log': 'bin/taskmem-log.mjs',
+    'taskmem-handoff': 'bin/taskmem-handoff.mjs',
+  });
   assert.deepEqual(packageJson.files, [
     'adapters/', 'bin/', 'lib/', 'templates/', 'CHANGELOG.md', 'LICENSE',
     'PROTOCOL.md', 'README.md', 'README.zh-CN.md', 'SECURITY.md',

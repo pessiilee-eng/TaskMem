@@ -60,12 +60,12 @@ const CANONICAL_PACKAGE_FILES = Object.freeze([
   'SECURITY.md',
 ]);
 const CANONICAL_PACKAGE_BIN = Object.freeze({
-  taskmem: './bin/taskmem.mjs',
-  'taskmem-init': './bin/taskmem-init.mjs',
-  'taskmem-validate': './bin/taskmem-validate.mjs',
-  'taskmem-resume': './bin/taskmem-resume.mjs',
-  'taskmem-log': './bin/taskmem-log.mjs',
-  'taskmem-handoff': './bin/taskmem-handoff.mjs',
+  taskmem: 'bin/taskmem.mjs',
+  'taskmem-init': 'bin/taskmem-init.mjs',
+  'taskmem-validate': 'bin/taskmem-validate.mjs',
+  'taskmem-resume': 'bin/taskmem-resume.mjs',
+  'taskmem-log': 'bin/taskmem-log.mjs',
+  'taskmem-handoff': 'bin/taskmem-handoff.mjs',
 });
 const CANONICAL_PACKAGE_SCRIPTS = Object.freeze({
   test: 'npm run test:source',
