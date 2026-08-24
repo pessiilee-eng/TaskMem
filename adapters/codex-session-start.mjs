@@ -8,6 +8,7 @@ try {
       environmentKey: 'CODEX_PROJECT_DIR',
       adapter: 'codex',
       controller: 'codex',
+      includeControllerContext: true,
     });
     if (envelope) {
       process.stdout.write(`${JSON.stringify({

@@ -2,7 +2,7 @@
 
 `npm run release:check` is a fail-closed, local-only rehearsal. It reads
 optional evidence files, exercises the checkout and exact packed artifact, and
-writes `dist/taskmem-0.2.0.readiness.json`. It never creates a repository,
+writes `dist/taskmem-0.3.0.readiness.json`. It never creates a repository,
 pushes, dispatches a workflow, creates or pushes a tag, publishes a package,
 changes visibility, creates a release, or announces anything.
 
@@ -13,7 +13,7 @@ The verdict contract is stable:
   "kind": "taskmem.release-readiness",
   "version": 1,
   "package": "taskmem",
-  "release": "0.2.0",
+  "release": "0.3.0",
   "artifact_sha256": "64-lowercase-hex-digits",
   "commit": "40-lowercase-hex-digits",
   "gates": [],
@@ -62,7 +62,7 @@ being restored before the final clean check.
 The output path is checked before any gate runs and again before writing. Every
 existing output component must remain physically inside the checkout without
 symbolic links; an existing leaf must be one direct regular file with one hard
-link. The default ignored `dist/taskmem-0.2.0.readiness.json` remains the safe
+link. The default ignored `dist/taskmem-0.3.0.readiness.json` remains the safe
 re-runnable destination. A symlink leaf, symlink ancestor, hard-linked leaf,
 non-directory ancestor, or lexical/physical escape fails without touching its
 target.

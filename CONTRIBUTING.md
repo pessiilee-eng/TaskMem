@@ -23,14 +23,14 @@ Build and verify the exact local release artifact without publishing it:
 
 ```bash
 node scripts/build-release-artifact.mjs
-node scripts/check-runtime-policy.mjs dist/taskmem-0.2.0.tgz
-node scripts/verify-packed-artifact.mjs dist/taskmem-0.2.0.tgz
+node scripts/check-runtime-policy.mjs dist/taskmem-0.3.0.tgz
+node scripts/verify-packed-artifact.mjs dist/taskmem-0.3.0.tgz
 ```
 
 Check that generated demo evidence still matches that exact tarball:
 
 ```bash
-node scripts/generate-demos.mjs --tarball dist/taskmem-0.2.0.tgz --check
+node scripts/generate-demos.mjs --tarball dist/taskmem-0.3.0.tgz --check
 npm run test:demos
 npm run test:artifact
 ```
@@ -38,7 +38,7 @@ npm run test:artifact
 If an artifact change intentionally changes the proofs, regenerate all five demo outputs only with:
 
 ```bash
-node scripts/generate-demos.mjs --tarball dist/taskmem-0.2.0.tgz --write
+node scripts/generate-demos.mjs --tarball dist/taskmem-0.3.0.tgz --write
 ```
 
 Do not edit generated demo JSON or SVG by hand. The fifth output is the first-use/new-project walkthrough, derived from the same packed activation and fresh-resume evidence.

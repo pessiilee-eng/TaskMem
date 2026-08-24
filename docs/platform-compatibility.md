@@ -5,14 +5,14 @@
 | Platform | Current status | Evidence and next gate |
 | --- | --- | --- |
 | Codex | Packaged and source-verified | User-level `AGENTS.md` policy plus SessionStart and Stop hooks are installed and structurally verified. Provider hook trust remains provider-owned. |
-| Claude Code | Packaged and source-verified | User-level policy and SessionStart/Stop hooks are installed, verified, and covered by portable hook tests. |
+| Claude Code | Packaged and source-verified | User-level policy plus SessionStart, UserPromptSubmit, PreToolUse, PostToolBatch, and Stop hooks are installed and covered by portable tests. The prompt/tool hooks enforce hash- and range-bound required reads before substantive tools. |
 | Hermes | Packaged and source-verified | User-level policy plus `pre_llm_call` recovery are covered; native hook approval remains provider-owned. |
-| Qoder | Packaged and contract-verified; real-client verification pending | The 0.2.0 package manages user-level `SessionStart` and `Stop` hooks and includes setup, drift, rollback, doctor, and uninstall tests. |
-| QoderWork | Packaged and contract-verified; real-client verification pending | The 0.2.0 package installs a user-level TaskMem Skill and documented exit-2 `Stop` guard. It deliberately does not claim Qoder IDE-style SessionStart context output. |
+| Qoder | Packaged and contract-verified; real-client verification pending | The 0.3.0 package manages user-level `SessionStart` and `Stop` hooks and includes setup, drift, rollback, doctor, and uninstall tests. |
+| QoderWork | Packaged and contract-verified; real-client verification pending | The 0.3.0 package installs a user-level TaskMem Skill and documented exit-2 `Stop` guard. It deliberately does not claim Qoder IDE-style SessionStart context output. |
 | TRAE | Research candidate; not currently supported | Official changelog entries document Hooks, nested rules including `AGENTS.md`, and project/global skills. A stable public hook payload, response, configuration, consent, and uninstall contract has not yet been verified. |
-| WorkBuddy | Packaged manual Skill/adapter path; no automatic setup claim | The 0.2.0 package ships a fixed `workbuddy` adapter identity plus a source template for a user-created custom Skill. Official desktop docs do not expose a stable TaskMem-style SessionStart/Stop setup contract, so TaskMem does not mutate WorkBuddy settings. WorkBuddy is distinct from CodeBuddy CLI. |
+| WorkBuddy | Packaged manual Skill/adapter path; no automatic setup claim | The 0.3.0 package ships a fixed `workbuddy` adapter identity plus a source template for a user-created custom Skill. Official desktop docs do not expose a stable TaskMem-style SessionStart/Stop setup contract, so TaskMem does not mutate WorkBuddy settings. WorkBuddy is distinct from CodeBuddy CLI. |
 
-The 0.2.0 controller enum is `codex | claude_code | hermes | qoder | qoder_work | workbuddy`.
+The 0.3.0 controller enum is `codex | claude_code | hermes | qoder | qoder_work | workbuddy`.
 
 ## Official integration surfaces reviewed
 
@@ -23,7 +23,7 @@ The 0.2.0 controller enum is `codex | claude_code | hermes | qoder | qoder_work 
 - [Hooks, including SessionStart and Stop](https://docs.qoder.com/extensions/hooks)
 - [User and project Skills](https://docs.qoder.com/extensions/skills)
 
-The 0.2.0 package maps this official contract to TaskMem's managed `SessionStart` and `Stop` architecture. Repository and packed-artifact tests cover setup, drift, uninstall, controller, and adapter behavior; they do not mean a real Qoder client has been exercised.
+The 0.3.0 package maps this official contract to TaskMem's managed `SessionStart` and `Stop` architecture. Repository and packed-artifact tests cover setup, drift, uninstall, controller, and adapter behavior; they do not mean a real Qoder client has been exercised.
 
 ### QoderWork
 

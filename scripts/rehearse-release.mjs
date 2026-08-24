@@ -24,7 +24,7 @@ import { validateAggregatedCiEvidence } from './aggregate-ci-evidence.mjs';
 export const READINESS_KIND = 'taskmem.release-readiness';
 export const READINESS_VERSION = 1;
 export const RELEASE_PACKAGE = 'taskmem';
-export const RELEASE_VERSION = '0.2.0';
+export const RELEASE_VERSION = '0.3.0';
 export const FINAL_REPOSITORY = 'https://github.com/pessiilee-eng/TaskMem';
 export const RELEASE_NODE_VERSION = '24.15.0';
 export const RELEASE_NPM_VERSION = '11.12.1';
@@ -71,8 +71,8 @@ const CANONICAL_PACKAGE_SCRIPTS = Object.freeze({
   test: 'npm run test:source',
   'test:source': 'node tests/run.mjs && node scripts/run-source-tests.mjs',
   'test:privacy': 'node --test tests/release.test.mjs',
-  'test:artifact': 'node scripts/build-release-artifact.mjs && node scripts/check-runtime-policy.mjs dist/taskmem-0.2.0.tgz && node scripts/verify-packed-artifact.mjs dist/taskmem-0.2.0.tgz',
-  'test:demos': 'node scripts/generate-demos.mjs --tarball dist/taskmem-0.2.0.tgz --check',
+  'test:artifact': 'node scripts/build-release-artifact.mjs && node scripts/check-runtime-policy.mjs dist/taskmem-0.3.0.tgz && node scripts/verify-packed-artifact.mjs dist/taskmem-0.3.0.tgz',
+  'test:demos': 'node scripts/generate-demos.mjs --tarball dist/taskmem-0.3.0.tgz --check',
   'release:check': 'node scripts/rehearse-release.mjs',
 });
 const DEPENDENCY_FIELDS = Object.freeze([

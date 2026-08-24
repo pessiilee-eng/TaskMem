@@ -105,21 +105,28 @@ function normalizedSnapshotBytes(bytes, projectRoot, relativePath) {
   if (relativePath === 'READY') {
     const ready = JSON.parse(bytes.toString('utf8'));
     ready.state_sha256 = '<normalized-state-sha256>';
+    if (ready.project_map_sha256) ready.project_map_sha256 = '<normalized-project-map-sha256>';
     ready.initialized_at = '<timestamp>';
     return Buffer.from(`${JSON.stringify(ready, null, 2)}\n`);
+  }
+  if (relativePath === 'PROJECT_MAP.json') {
+    const map = JSON.parse(bytes.toString('utf8'));
+    map.state_updated_at = '<timestamp>';
+    return Buffer.from(`${JSON.stringify(map, null, 2)}\n`);
   }
   return Buffer.from(bytes.toString('utf8')
     .replaceAll(projectRoot, '<project-root>')
     .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, '<timestamp>')
+    .replace(/^project_map_sha256:\s*.*$/gmu, 'project_map_sha256: "<normalized-project-map-sha256>"')
     .replace(
-      /archive\/checkpoints\/(checkpoint|legacy-ledger)-[0-9A-Za-z-]+-[a-f0-9]{64}\.json/g,
+      /archive\/checkpoints\/(checkpoint|legacy-ledger(?:-import)?)-[0-9A-Za-z-]+-(?:[a-f0-9]{16}|[a-f0-9]{64})\.json/g,
       'archive/checkpoints/$1-<normalized-reference>.json',
     ));
 }
 
 function normalizedSnapshotPath(relativePath, bytes) {
   const match = relativePath.match(
-    /^archive\/checkpoints\/(checkpoint|legacy-ledger)-[0-9A-Za-z-]+-[a-f0-9]{64}\.json$/u,
+    /^archive\/checkpoints\/(checkpoint|legacy-ledger(?:-import)?)-[0-9A-Za-z-]+-(?:[a-f0-9]{16}|[a-f0-9]{64})\.json$/u,
   );
   if (!match) return relativePath;
   return `archive/checkpoints/${match[1]}-${sha256(bytes)}.json`;

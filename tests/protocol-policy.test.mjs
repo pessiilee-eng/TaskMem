@@ -8,7 +8,7 @@ test('canonical policy renderer carries every immutable TaskMem semantic clause'
   assert.deepEqual(SEMANTIC_CLAUSE_IDS, [
     'runtime-authority', 'first-use-activation', 'new-project-confirmation', 'new-project-location', 'activation-proof', 'resume-order',
     'continue-from-readback', 'compatibility', 'controller-write', 'checkpoint-cas', 'checkpoint-timing',
-    'cross-workspace-gate', 'untrusted-recovery', 'session-boundary',
+    'project-map', 'context-compiler', 'required-context-gate', 'subagent-boundary', 'cross-workspace-gate', 'untrusted-recovery', 'session-boundary',
   ]);
   const policy = renderAgentPolicy({
     launcher: '/home/dev/.local/bin/taskmem',
@@ -49,6 +49,16 @@ test('canonical clauses spell out the complete activation, ownership, and handof
   assert.match(clause('activation-proof'), /partial.*incomplete/i);
   assert.match(clause('continue-from-readback'), /继续 or Continue.*verified project goal/i);
   assert.match(clause('controller-write'), /explicit.*CAS.*controller transfer/i);
+  assert.match(clause('project-map'), /task cards.*dependencies.*artifact references.*PROJECT_MAP.*STATE/i);
+  assert.match(clause('project-map'), /task boundary.*promotes each newly accepted decision.*checkpoint prose or chat history is not a substitute/i);
+  assert.match(clause('context-compiler'), /recorded controller.*compile-context.*bounded untrusted packet/i);
+  assert.match(clause('context-compiler'), /do not load full PROJECT_MAP.*STATE.*artifact contents.*archives/i);
+  assert.match(clause('required-context-gate'), /accepted decisions.*transitive dependencies.*compiled context/i);
+  assert.match(clause('required-context-gate'), /path.*range.*sha256.*never truncated.*before substantive work/i);
+  assert.match(clause('required-context-gate'), /Read output actually delivered.*blocks substantive tools and session stop/i);
+  assert.match(clause('required-context-gate'), /never treats a requested read range or an Agent claim as evidence/i);
+  assert.match(clause('subagent-boundary'), /worker or planner never writes \.taskmem.*never reads PROJECT_MAP.*STATE.*archives/i);
+  assert.match(clause('subagent-boundary'), /only project artifacts explicitly listed.*read or write mode.*controller validates/i);
   assert.match(clause('cross-workspace-gate'), /handoff_complete.*active_task.*active_task_facts.*stage.*next step/i);
   assert.match(clause('cross-workspace-gate'), /exact write permission.*交接未完成/i);
   assert.match(policy.content, /claude-code\.mjs resume/);
@@ -109,7 +119,9 @@ test('known installed policy blocks have exact digest and semantic-superset meta
     '42e963c8526d9c2a775f6daa6d11a2e180bb4c60e96db88bd714f19ac8c2c79d',
     '185ee2ecf5485c8b52180368e088504fa4139a43601872f68c5a0c6b666ba13d',
   ]);
-  const legacyClauseIds = SEMANTIC_CLAUSE_IDS.filter(id => id !== 'first-use-activation');
+  const legacyClauseIds = SEMANTIC_CLAUSE_IDS.filter(id => ![
+    'first-use-activation', 'project-map', 'context-compiler', 'required-context-gate', 'subagent-boundary',
+  ].includes(id));
   for (const entry of registry.blocks) assert.deepEqual(entry.semantic_clause_ids, legacyClauseIds);
 });
 

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { javascriptSyntaxTimeoutMs } from '../scripts/check-runtime-policy.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const checker = join(root, 'scripts', 'check-runtime-policy.mjs');
@@ -49,8 +50,8 @@ test('runtime network verifier emits one structured Linux-only skip on macOS', (
   });
 });
 
-function run(tarball) {
-  return spawnSync(process.execPath, [checker, tarball], { encoding: 'utf8' });
+function run(tarball, options = {}) {
+  return spawnSync(process.execPath, [checker, tarball], { encoding: 'utf8', ...options });
 }
 
 test('runtime policy accepts offline runtime code and emits one JSON result', () => {
@@ -68,6 +69,20 @@ test('runtime policy accepts offline runtime code and emits one JSON result', ()
       kind: 'taskmem.runtime-policy', ok: true, tarball: fx.tarball,
       scanned_files: 4, violations: [],
     });
+  } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
+});
+
+test('runtime policy bounds token-gap scanning across large parenthesized whitespace', () => {
+  const fx = fixture({
+    'package.json': '{"name":"fixture","type":"module"}\n',
+    'lib/value.mjs': `export const value = (\n${' '.repeat(20_000)}1\n);\n`,
+  });
+  try {
+    // The parent must leave enough overhead for the checker to return a structured result.
+    const result = run(fx.tarball, { timeout: javascriptSyntaxTimeoutMs + 3_000 });
+    assert.notEqual(result.error?.code, 'ETIMEDOUT');
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.equal(JSON.parse(result.stdout).ok, true);
   } finally { rmSync(fx.temporary, { recursive: true, force: true }); }
 });
 
@@ -226,7 +241,7 @@ test('runtime policy fails closed for an unknown packed root JavaScript goal', (
 });
 
 test('runtime policy fails closed when the deterministic candidate budget is exhausted', () => {
-  const fx = fixture({ 'package.json': '{}\n', 'lib/large.cjs': `const values = [${'``,'.repeat(40_000)}];\n` });
+  const fx = fixture({ 'package.json': '{}\n', 'lib/large.cjs': `const values = [${'``,'.repeat(43_000)}];\n` });
   try {
     const started = Date.now();
     const result = run(fx.tarball);

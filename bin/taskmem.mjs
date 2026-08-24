@@ -10,6 +10,7 @@ import { applyRecoveryPlan, applySetupPlan, applyUninstallPlan, buildRecoveryPla
 const coreOperations = new Map([
   ['init', 'init'], ['validate', 'validate'], ['resume', 'resume'], ['log', 'log'], ['checkpoint', 'log'],
   ['handoff', 'handoff'], ['transfer-controller', 'transfer-controller'],
+  ['compile-context', 'compile-context'],
 ]);
 const PROPOSAL_FILE_BYTE_LIMIT = 65_536;
 const packageMetadata = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'));
@@ -178,7 +179,7 @@ export async function runTaskmemCli(argv, io = processIo()) {
       }
     } else if (command === '--version' || command === 'version') result = packageMetadata.version;
     else if (command === 'help' || command === '--help') {
-      result = 'Usage: taskmem <init|validate|resume|checkpoint|handoff|transfer-controller|activate|install|setup|doctor|uninstall> [options]';
+      result = 'Usage: taskmem <init|validate|resume|checkpoint|handoff|transfer-controller|compile-context|activate|install|setup|doctor|uninstall> [options]';
     } else throw new TaskmemError(`Unknown command: ${command}`);
     writeResult(io, result, args.json);
     return incomplete ? 1 : 0;

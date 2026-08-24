@@ -2,7 +2,7 @@
 
 ## Product
 
-TaskMem keeps coding work moving across sessions and across agents through a verified, project-owned checkpoint.
+TaskMem keeps coding work moving across sessions and across agents through a verified, project-owned task graph and checkpoint.
 
 ## Primary users
 
@@ -24,6 +24,8 @@ Resume the work, not the explanation. Change agents, not project context.
 - TaskMem is cross-session continuity and explicit sequential handoff, not live synchronization or a shared agent brain.
 - It stores bounded recovery facts, not complete chats, credentials, or hidden provider memory.
 - One controller writes at a time. A stale or wrong-controller write is rejected.
+- Project files hold complete knowledge. Task cards hold task-local structure, accepted decisions, required reading, and artifact references; the generated project map connects tasks and dependencies; STATE points to current work.
+- The context compiler traverses the graph internally and gives each Agent only the bounded slice needed for its role. Accepted decisions propagate through transitive dependencies, required reads are path/range/hash-bound and non-truncatable, and workers never write TaskMem directly.
 - Setup manages a user-level TaskMem runtime, launcher, and bounded integration regions only after a consolidated preview and confirmation.
 - TaskMem never commits, pushes, publishes, or synchronizes project state automatically.
 
@@ -39,6 +41,7 @@ Exact, calm, proof-first, and useful. Explain the human outcome before the mecha
 4. Disclose setup, privacy, Git, and single-writer boundaries before they can surprise a user.
 5. Use one earned call to action after value has been demonstrated.
 6. Maintain one canonical English security contract and a synchronized Simplified Chinese entry path.
+7. Explain the task graph with an ordinary project example before introducing schema or transaction details.
 
 ## Visual direction
 

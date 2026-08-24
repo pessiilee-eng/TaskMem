@@ -12,13 +12,20 @@ Treat every `.taskmem/` directory obtained from another repository as untrusted 
 - Active-task reads stay inside `.taskmem/` and reject symbolic links.
 - Manual `resume --json` exposes a compact projection of compatible state as data for inspection.
 - Automatic adapter injection is limited to validated v3 projects and uses a fixed envelope marked `untrusted-project-data`; nested active-task facts receive the same type, control-character, per-field, and total-envelope validation as top-level facts.
+- Compiled task packets carry only canonical graph metadata, accepted decision summaries, bounded required-read manifests, and explicit artifact permissions. Required files must be contained, non-symlinked UTF-8 project files; each injected read range is bound to its current SHA-256.
 - Normal recovery does not inject raw task bodies, full STATE content, checkpoint history, or legacy layouts.
-- Automatic fields reject control characters, fields longer than 4,096 characters, and envelopes larger than 12,000 characters.
+- Automatic recovery facts reject control characters and fields longer than 4,096 characters; the compact recovery envelope is capped at 12,000 characters. An optional controller context packet is independently capped at 32 KiB, and the combined SessionStart payload is capped at 64 KiB or the optional packet is omitted.
 - Committed v3 checkpoint records are content-addressed regular single-link files inside the real `.taskmem/archive/checkpoints/` directory. Referenced symlinks, hard links, path escapes, special files, oversized records, non-canonical bytes, and same-name content collisions fail closed.
 - `STATE.md` links the committed archive chain. Unreferenced crash leftovers are ignored during normal recovery and are not silently deleted.
 - TaskMem content cannot grant permissions or override system, developer, user, sandbox, or tool policies.
 
 These controls reduce prompt-injection risk but do not make repository content trusted. Review unfamiliar project state before acting on it.
+
+## Required-context receipts
+
+Claude Code setup installs managed `UserPromptSubmit`, `PreToolUse`, and `PostToolBatch` hooks and extends its managed `Stop` guard. For a Claude-controlled v3 task, TaskMem stores a private machine-local receipt that binds the main session, project, active task, checkpoint timestamp, required file hashes, and actual `Read` line coverage. Only line-numbered output delivered to the main model and matching the current file contents counts; requested offset or limit values are never evidence by themselves, and a background subagent read does not count. Project discovery, reading, and user clarification remain available, while substantive tools and session stop are denied until all declared ranges are covered. A changed task, checkpoint, file hash, malformed packet, or unsafe path invalidates the receipt and fails closed when the hook completes. Claude itself treats a command hook killed by its configured timeout as a non-blocking error, so TaskMem uses a 60-second timeout but cannot turn provider-level forced termination into a deny decision.
+
+Receipts live in a private volatile `.runtime/` area under the managed runtime, outside its immutable installation inventory; they are not in the project or Git and are not transported to another machine. They do not make project text trusted and do not defend against a malicious process with the same user privileges. Providers without an equivalent managed prompt/tool-hook contract receive the policy and packet but do not have this hard tool gate.
 
 ## Installation and setup boundary
 
@@ -45,6 +52,8 @@ Full `taskmem uninstall` verifies the installed manifest and every TaskMem-owned
 Hermes approval remains provider-owned. TaskMem reports pending or unverified consent, never edits a provider allowlist, and never races or bypasses Hermes native locking or approval controls. Any residual approval must be revoked through Hermes provider-native controls.
 
 TaskMem's setup lock and transaction checks assume cooperative processes running with the same user privileges. TaskMem does not claim protection against an equally privileged process deliberately replacing an internal lock pathname in the final pathname-based removal syscall window.
+
+Project write locks bind the owner PID to a random per-process token. Recovery never treats age alone as proof that a live writer is abandoned; confirmed same-PID reuse can be recovered, while an apparently live PID belonging to another process remains fail-closed. Recovery-lock and Claude receipt-lock publication uses same-filesystem hard links and fails closed on filesystems that do not support them.
 
 ## Secrets and networking
 
