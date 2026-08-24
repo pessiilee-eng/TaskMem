@@ -47,6 +47,8 @@ test('package metadata is public, Apache-2.0, explicit, and inert on npm install
   assert.deepEqual(packageJson.engines, { node: '>=20' });
   assert.equal(packageJson.packageManager, 'npm@11.12.1');
   assert.notEqual(packageJson.private, true);
+  // npm 11.15 staged publishing re-reads normalized metadata, so bin paths
+  // must already use npm's canonical no-prefix form before the first pass.
   assert.deepEqual(packageJson.bin, {
     taskmem: 'bin/taskmem.mjs',
     'taskmem-init': 'bin/taskmem-init.mjs',
