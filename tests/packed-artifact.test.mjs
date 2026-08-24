@@ -124,6 +124,7 @@ test('release builder appends exact relative paths to explicit and environment G
     cleanSnapshot(project);
     const projectBuilder = join(project, 'scripts', 'build-release-artifact.mjs');
     const expected = [
+      'stem=taskmem-0.3.0',
       'tarball=dist/taskmem-0.3.0.tgz',
       'checksum=dist/taskmem-0.3.0.sha256',
       'manifest=dist/taskmem-0.3.0.manifest.json',

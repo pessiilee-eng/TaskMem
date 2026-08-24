@@ -236,7 +236,7 @@ export function buildReleaseArtifact({ projectRoot = root, destination = join(pr
     const staged = [stagedTarball, stagedChecksum, stagedManifest];
     publishStagedOutputs(snapshots.map((item, index) => ({ ...item, staged: staged[index] })), process.env.TASKMEM_RELEASE_FAILPOINT, () => {
       if (githubOutputPath) {
-        appendFileSync(githubOutputPath, `tarball=${outputPath(projectRoot, tarball)}\nchecksum=${outputPath(projectRoot, checksum)}\nmanifest=${outputPath(projectRoot, manifest)}\n`);
+        appendFileSync(githubOutputPath, `stem=${stem}\ntarball=${outputPath(projectRoot, tarball)}\nchecksum=${outputPath(projectRoot, checksum)}\nmanifest=${outputPath(projectRoot, manifest)}\n`);
       }
     });
     return result;
