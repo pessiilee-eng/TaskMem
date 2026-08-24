@@ -533,6 +533,9 @@ test('release workflow builds once and fans out the exact artifact into seven ag
   assert.match(source, /os:\s*\[ubuntu-latest, macos-latest\]/);
   assert.match(source, /node:\s*\[20, 22, 24\]/);
   assert.match(source, /taskmem-release-\$\{\{ github\.sha \}\}/);
+  assert.match(source, /stem:\s*\$\{\{ steps\.artifact\.outputs\.stem \}\}/);
+  assert.match(source, /needs\.build_once\.outputs\.stem/);
+  assert.doesNotMatch(source, /taskmem-\d+\.\d+\.\d+/);
   assert.match(source, /taskmem-cell-/);
   assert.match(source, /aggregate_evidence:/);
   assert.doesNotMatch(source, /merge-multiple:\s*true/);
